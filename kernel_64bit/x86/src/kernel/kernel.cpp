@@ -238,7 +238,7 @@ extern "C" void kmain()
     BootSplash::add_log("GUI", "Starting desktop environment");
     BootSplash::finish();
 
-    notification_push("NasuaOS", "Witaj w systemie! Kliknij zegar w prawym dolnym rogu, aby zobaczyc powiadomienia.");
+    notification_push("NasuaOS", "Welcome to the system! Click the clock in the bottom-right corner to see notifications.");
 
     // Terminal launches after the splash is gone so it cannot delay the chime.
     if (!napp_run("terminal", nullptr))
