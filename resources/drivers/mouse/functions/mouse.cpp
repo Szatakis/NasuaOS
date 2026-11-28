@@ -505,6 +505,8 @@ namespace Mouse
         // Save button state
         old_mouse_buttons = new_buttons;
         mouse_buttons = new_buttons;
+
+        desktop_handle_overlay_drag((new_buttons & 0x01) != 0);
     }
 
 
@@ -558,6 +560,13 @@ namespace Mouse
                 }
                 return;
             }
+        }
+
+
+        // NOTIFICATION PANEL / TASKBAR CLOCK
+        if (desktop_handle_taskbar_click(x, y))
+        {
+            return;
         }
 
 
@@ -649,6 +658,11 @@ namespace Mouse
     // Mouse scroll up
     void scroll_up()
     {
+        if (desktop_handle_panel_scroll(-1))
+        {
+            return;
+        }
+
         if (menu_start_open && x >= static_cast<int32_t>(menu_x) &&
             x < static_cast<int32_t>(menu_x + menu_w) &&
             y >= static_cast<int32_t>(menu_y) &&
@@ -670,6 +684,11 @@ namespace Mouse
     // Mouse scroll down
     void scroll_down()
     {
+        if (desktop_handle_panel_scroll(1))
+        {
+            return;
+        }
+
         if (menu_start_open && x >= static_cast<int32_t>(menu_x) &&
             x < static_cast<int32_t>(menu_x + menu_w) &&
             y >= static_cast<int32_t>(menu_y) &&

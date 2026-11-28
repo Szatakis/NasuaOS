@@ -12,7 +12,8 @@ extern bool rootfs_mounted;
 
 namespace
 {
-    constexpr char WALLPAPER_PATH[] = "/home/user/images/background_dark.png";
+    constexpr char WALLPAPER_LIGHT_PATH[] = "/home/user/images/background.png";
+    constexpr char WALLPAPER_DARK_PATH[] = "/home/user/images/background_dark.png";
 
     uint32_t* background_buffer = nullptr;
     size_t background_pitch = 0;
@@ -44,8 +45,12 @@ namespace
             return false;
         }
 
+        const char* wallpaper_path = desktop_dark_mode
+            ? WALLPAPER_DARK_PATH
+            : WALLPAPER_LIGHT_PATH;
+
         fat_entry_info info{};
-        if (!fat_stat(&rootfs_volume, WALLPAPER_PATH, &info) || info.directory ||
+        if (!fat_stat(&rootfs_volume, wallpaper_path, &info) || info.directory ||
             info.size == 0)
         {
             report_wallpaper_error("Wallpaper PNG missing or invalid; using solid background");
@@ -60,7 +65,7 @@ namespace
         }
 
         uint32_t read_size = 0;
-        if (!fat_read_file(&rootfs_volume, WALLPAPER_PATH, png, info.size, &read_size) ||
+        if (!fat_read_file(&rootfs_volume, wallpaper_path, png, info.size, &read_size) ||
             read_size != info.size)
         {
             Memory::heap::kfree(png);
@@ -112,6 +117,21 @@ namespace
 
 size_t bar_h = 36;
 size_t bar_h_scaled = 0;
+
+bool desktop_dark_mode = true;
+
+void set_desktop_dark_mode(bool dark)
+{
+    if (dark == desktop_dark_mode)
+    {
+        return;
+    }
+    desktop_dark_mode = dark;
+    if (background_buffer != nullptr && Gpu::fb != nullptr)
+    {
+        load_wallpaper();
+    }
+}
 
 void image_init()
 {

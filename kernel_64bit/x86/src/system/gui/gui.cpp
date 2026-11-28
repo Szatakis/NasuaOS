@@ -7,10 +7,13 @@
 #include "drivers/mouse/driver.hpp"
 #include "drivers/disk/driver.hpp"
 #include "drivers/timer/driver.hpp"
+#include "drivers/uart/driver.hpp"
 #include "./vars/colors.hpp"
 #include "system/applications/napp/napp.hpp"
 #include "system/authentication/authentication.hpp"
 #include "system/filesystem/clawfs/clawfs.hpp"
+#include "system/sysfunc/notification_manager/notification_manager.hpp"
+#include "system/sysfunc/logger/logger.hpp"
 #include "libs/libc/libc.hpp"
 
 static constexpr uint32_t DESKTOP_ENTRY_COUNT = 12;
@@ -20,6 +23,31 @@ static constexpr int DESKTOP_ICON_WIDTH = 112;
 static constexpr int DESKTOP_ICON_HEIGHT = 104;
 static constexpr int DESKTOP_ICON_TOP = 160;
 static constexpr int DESKTOP_MENU_ROW_HEIGHT = 22;
+static constexpr int NOTIFICATION_PANEL_WIDTH = 400;
+static constexpr int NOTIFICATION_PANEL_HEIGHT = 340;
+static constexpr int NOTIFICATION_PANEL_MARGIN = 8;
+static constexpr int NOTIFICATION_PANEL_HEADER_HEIGHT = 34;
+static constexpr int NOTIFICATION_PANEL_FOOTER_HEIGHT = 40;
+static constexpr int NOTIFICATION_PANEL_BUTTON_WIDTH = 100;
+static constexpr int NOTIFICATION_PANEL_BUTTON_HEIGHT = 26;
+static constexpr int NOTIFICATION_PANEL_BUTTON_GAP = 4;
+static constexpr int NOTIFICATION_PANEL_BUTTON_COUNT = 7;
+static constexpr int NOTIFICATION_PANEL_ITEM_HEIGHT = 50;
+static constexpr int NOTIFICATION_PANEL_SCROLLBAR_WIDTH = 8;
+static constexpr int NOTIFICATION_PANEL_CLOCK_CLICK_WIDTH = 120;
+static constexpr int MEDIA_POPUP_WIDTH = 250;
+static constexpr int MEDIA_POPUP_HEIGHT = 122;
+static constexpr int MEDIA_POPUP_MARGIN = 8;
+static constexpr int MEDIA_BUTTON_WIDTH = 56;
+static constexpr int MEDIA_BUTTON_HEIGHT = 24;
+static constexpr int MEDIA_BUTTON_GAP = 10;
+static constexpr int VOLUME_PANEL_WIDTH = 56;
+static constexpr int VOLUME_PANEL_GAP = 10;
+static constexpr int VOLUME_PANEL_HEIGHT = 122;
+static constexpr int VOLUME_TRACK_WIDTH = 10;
+static constexpr int VOLUME_TRACK_TOP = 36;
+static constexpr int VOLUME_TRACK_BOTTOM = 92;
+static constexpr uint64_t MEDIA_POPUP_TIMEOUT_TICKS = 500;
 
 enum desktop_prompt_kind
 {
@@ -48,6 +76,15 @@ static uint64_t desktop_last_refresh_tick = 0;
 static desktop_prompt_kind desktop_prompt = DESKTOP_PROMPT_NONE;
 static bool desktop_menu_open = false;
 static bool desktop_properties_open = false;
+static bool notification_panel_open = false;
+static int notification_panel_volume = 60;
+static bool notification_panel_muted = false;
+static bool notification_panel_wifi = false;
+static bool notification_panel_bluetooth = false;
+static int notification_panel_scroll = 0;
+static bool media_popup_open = false;
+static bool media_playing = false;
+static uint64_t media_popup_active_tick = 0;
 
 static bool desktop_build_path(char* output, size_t capacity, const char* parent, const char* name)
 {
@@ -642,6 +679,635 @@ void draw_desktop_icons()
     }
 }
 
+static void notification_panel_rect(int* x, int* y)
+{
+    *x = static_cast<int>(Gpu::fb->width) - NOTIFICATION_PANEL_WIDTH - NOTIFICATION_PANEL_MARGIN;
+    *y = static_cast<int>(Gpu::fb->height) - static_cast<int>(bar_h_scaled) -
+        NOTIFICATION_PANEL_HEIGHT - NOTIFICATION_PANEL_MARGIN;
+}
+
+static void draw_notification_panel_button(int x, int y, int width, const char* label, bool accent)
+{
+    const bool hover = Mouse::x >= x && Mouse::x < x + width &&
+        Mouse::y >= y && Mouse::y < y + NOTIFICATION_PANEL_BUTTON_HEIGHT;
+    const uint32_t background = accent
+        ? (hover ? 0xFF7EC2D6 : COLOR_BLUE)
+        : (hover ? COLOR_BUTTON_FACE : COLOR_NASUA_DARK);
+    const uint32_t border = accent ? COLOR_BLUE : COLOR_BUTTON_HL;
+    const uint32_t text_color = accent ? COLOR_WHITE : COLOR_LIGHT_GRAY;
+
+    Gpu::fill_block(x, y, background, width, NOTIFICATION_PANEL_BUTTON_HEIGHT);
+    Gpu::draw_rect(x, y, x + width, y + NOTIFICATION_PANEL_BUTTON_HEIGHT, border);
+    const size_t text_x = static_cast<size_t>(x) + 10;
+    Gpu::print_at8_clipped(label, text_x,
+                           static_cast<size_t>(y) + (NOTIFICATION_PANEL_BUTTON_HEIGHT - 8) / 2,
+                           text_color, text_x, static_cast<size_t>(x + width) - 8);
+}
+
+static void notification_panel_list_geometry(int* list_x, int* item_width,
+                                             int* list_top, int* list_bottom)
+{
+    int panel_x = 0;
+    int panel_y = 0;
+    notification_panel_rect(&panel_x, &panel_y);
+    const int divider_x = panel_x + NOTIFICATION_PANEL_BUTTON_WIDTH + 24;
+    *list_x = divider_x + 10;
+    *item_width = panel_x + NOTIFICATION_PANEL_WIDTH - 8 -
+        NOTIFICATION_PANEL_SCROLLBAR_WIDTH - 4 - *list_x;
+    *list_top = panel_y + NOTIFICATION_PANEL_HEADER_HEIGHT + 8;
+    *list_bottom = panel_y + NOTIFICATION_PANEL_HEIGHT - NOTIFICATION_PANEL_FOOTER_HEIGHT - 6;
+}
+
+static int notification_panel_visible_rows()
+{
+    if (Gpu::fb == nullptr)
+    {
+        return 0;
+    }
+    const int list_height = NOTIFICATION_PANEL_HEIGHT - NOTIFICATION_PANEL_FOOTER_HEIGHT - 6 -
+        NOTIFICATION_PANEL_HEADER_HEIGHT - 8;
+    return list_height / NOTIFICATION_PANEL_ITEM_HEIGHT;
+}
+
+static void draw_notification_panel()
+{
+    if (!notification_panel_open || Gpu::fb == nullptr)
+    {
+        return;
+    }
+
+    int panel_x = 0;
+    int panel_y = 0;
+    notification_panel_rect(&panel_x, &panel_y);
+    const int panel_w = NOTIFICATION_PANEL_WIDTH;
+    const int panel_h = NOTIFICATION_PANEL_HEIGHT;
+
+    Gpu::fill_block(panel_x, panel_y, COLOR_NASUA_START_MENU, panel_w, panel_h);
+    Gpu::draw_rect(panel_x, panel_y, panel_x + panel_w, panel_y + panel_h, COLOR_BORDER);
+    Gpu::draw_rect(panel_x, panel_y, panel_x + panel_w,
+                   panel_y + NOTIFICATION_PANEL_HEADER_HEIGHT, COLOR_NASUA_DARK);
+    Gpu::print_at8("Notifications", panel_x + 12, panel_y + 12, COLOR_WHITE);
+
+    const int button_x = panel_x + 8;
+    int button_y = panel_y + NOTIFICATION_PANEL_HEADER_HEIGHT + 10;
+
+    char wifi_label[16] = {};
+    char bt_label[16] = {};
+    char dark_label[20] = {};
+    strcpy(wifi_label, notification_panel_wifi ? "Wi-Fi: ON" : "Wi-Fi: OFF");
+    strcpy(bt_label, notification_panel_bluetooth ? "BT: ON" : "BT: OFF");
+    strcpy(dark_label, desktop_dark_mode ? "Dark mode: ON" : "Dark mode: OFF");
+    const char* button_labels[NOTIFICATION_PANEL_BUTTON_COUNT] = {
+        "VOL +", "VOL -",
+        notification_panel_muted ? "Unmute" : "Mute",
+        wifi_label, bt_label, dark_label, "Settings"
+    };
+    for (int index = 0; index < NOTIFICATION_PANEL_BUTTON_COUNT; ++index)
+    {
+        const bool accent = (index == 2 && notification_panel_muted) ||
+            (index == 3 && notification_panel_wifi) ||
+            (index == 4 && notification_panel_bluetooth) ||
+            (index == 5 && desktop_dark_mode);
+        draw_notification_panel_button(button_x, button_y, NOTIFICATION_PANEL_BUTTON_WIDTH,
+                                       button_labels[index], accent);
+        button_y += NOTIFICATION_PANEL_BUTTON_HEIGHT + NOTIFICATION_PANEL_BUTTON_GAP;
+    }
+
+    const int divider_x = panel_x + NOTIFICATION_PANEL_BUTTON_WIDTH + 24;
+    Gpu::fill_block(divider_x, panel_y + NOTIFICATION_PANEL_HEADER_HEIGHT,
+                    COLOR_BUTTON_HL, 2,
+                    panel_h - NOTIFICATION_PANEL_HEADER_HEIGHT - NOTIFICATION_PANEL_FOOTER_HEIGHT);
+
+    int list_x = 0;
+    int item_width = 0;
+    int list_top = 0;
+    int list_bottom = 0;
+    notification_panel_list_geometry(&list_x, &item_width, &list_top, &list_bottom);
+
+    const int visible_rows = notification_panel_visible_rows();
+    const int max_scroll = notification_count > visible_rows
+        ? notification_count - visible_rows
+        : 0;
+    if (notification_panel_scroll > max_scroll)
+    {
+        notification_panel_scroll = max_scroll;
+    }
+    if (notification_panel_scroll < 0)
+    {
+        notification_panel_scroll = 0;
+    }
+
+    if (notification_count <= 0)
+    {
+        Gpu::print_at8_clipped("No notifications", list_x + 6, list_top + 16, COLOR_GRAY,
+                               list_x, list_x + item_width);
+    }
+    else
+    {
+        int row_y = list_top;
+        int shown = 0;
+        for (int index = notification_panel_scroll;
+             index < notification_count && shown < visible_rows; ++index, ++shown)
+        {
+            const Notification* notification = notification_get(index);
+            if (notification == nullptr)
+            {
+                break;
+            }
+            Gpu::fill_block(list_x, row_y, COLOR_NASUA_DARK, item_width,
+                            NOTIFICATION_PANEL_ITEM_HEIGHT - 4);
+            Gpu::draw_rect(list_x, row_y, list_x + item_width,
+                           row_y + NOTIFICATION_PANEL_ITEM_HEIGHT - 4, COLOR_BUTTON_HL);
+            Gpu::print_at8_clipped(notification->title,
+                                   static_cast<size_t>(list_x + 8),
+                                   static_cast<size_t>(row_y + 8), COLOR_WHITE,
+                                   static_cast<size_t>(list_x + 6),
+                                   static_cast<size_t>(list_x + item_width - 6));
+            Gpu::print_at8_clipped(notification->text,
+                                   static_cast<size_t>(list_x + 8),
+                                   static_cast<size_t>(row_y + 26), COLOR_LIGHT_GRAY,
+                                   static_cast<size_t>(list_x + 6),
+                                   static_cast<size_t>(list_x + item_width - 6));
+            row_y += NOTIFICATION_PANEL_ITEM_HEIGHT;
+        }
+    }
+
+    if (max_scroll > 0)
+    {
+        const int scrollbar_x = panel_x + panel_w - 8 - NOTIFICATION_PANEL_SCROLLBAR_WIDTH;
+        const int track_height = list_bottom - list_top;
+        Gpu::fill_block(scrollbar_x, list_top, COLOR_NASUA_DARK,
+                        NOTIFICATION_PANEL_SCROLLBAR_WIDTH, track_height);
+        const int thumb_height = (track_height * visible_rows) / notification_count;
+        const int clamped_thumb = thumb_height < 16 ? 16 : thumb_height;
+        const int thumb_travel = track_height - clamped_thumb;
+        const int thumb_y = list_top + thumb_travel * notification_panel_scroll / max_scroll;
+        Gpu::fill_block(scrollbar_x, thumb_y, COLOR_BLUE,
+                        NOTIFICATION_PANEL_SCROLLBAR_WIDTH, clamped_thumb);
+    }
+
+    const int footer_y = panel_y + panel_h - NOTIFICATION_PANEL_FOOTER_HEIGHT;
+    Gpu::draw_rect(panel_x, footer_y, panel_x + panel_w, panel_y + panel_h, COLOR_NASUA_DARK);
+    char count_text[24] = {};
+    int count_pos = 0;
+    int value = notification_count;
+    char digits[8];
+    int digit_count = 0;
+    do
+    {
+        digits[digit_count++] = static_cast<char>('0' + value % 10);
+        value /= 10;
+    } while (value != 0);
+    while (digit_count > 0)
+    {
+        count_text[count_pos++] = digits[--digit_count];
+    }
+    strcpy(count_text + count_pos, notification_count == 1 ? " notification" : " notifications");
+    Gpu::print_at8_clipped(count_text, panel_x + 12,
+                           footer_y + (NOTIFICATION_PANEL_FOOTER_HEIGHT - 8) / 2,
+                           COLOR_GRAY, panel_x + 8, panel_x + panel_w - 100);
+
+    const int clear_width = 88;
+    const int clear_x = panel_x + panel_w - 8 - clear_width;
+    draw_notification_panel_button(clear_x, footer_y + 5, clear_width,
+                                   "Clear all", notification_count > 0);
+}
+
+static void media_popup_rect(int* x, int* y)
+{
+    *x = static_cast<int>(Gpu::fb->width) - MEDIA_POPUP_WIDTH - MEDIA_POPUP_MARGIN;
+    *y = MEDIA_POPUP_MARGIN;
+}
+
+static void media_popup_transport_geometry(int* prev_x, int* play_x, int* next_x, int* y)
+{
+    int popup_x = 0;
+    int popup_y = 0;
+    media_popup_rect(&popup_x, &popup_y);
+    const int row_width = MEDIA_BUTTON_WIDTH * 3 + MEDIA_BUTTON_GAP * 2;
+    const int start_x = popup_x + 10 + (MEDIA_POPUP_WIDTH - 20 - row_width) / 2;
+    *prev_x = start_x;
+    *play_x = start_x + MEDIA_BUTTON_WIDTH + MEDIA_BUTTON_GAP;
+    *next_x = *play_x + MEDIA_BUTTON_WIDTH + MEDIA_BUTTON_GAP;
+    *y = popup_y + 56;
+}
+
+static void volume_panel_rect(int* x, int* y)
+{
+    int media_x = 0;
+    int media_y = 0;
+    media_popup_rect(&media_x, &media_y);
+    *x = media_x - VOLUME_PANEL_WIDTH - VOLUME_PANEL_GAP;
+    *y = media_y;
+}
+
+static void volume_panel_track_geometry(int* x, int* top, int* bottom)
+{
+    int panel_x = 0;
+    int panel_y = 0;
+    volume_panel_rect(&panel_x, &panel_y);
+    *x = panel_x + (VOLUME_PANEL_WIDTH - VOLUME_TRACK_WIDTH) / 2;
+    *top = panel_y + VOLUME_TRACK_TOP;
+    *bottom = panel_y + VOLUME_TRACK_BOTTOM;
+}
+
+static void draw_volume_panel()
+{
+    int panel_x = 0;
+    int panel_y = 0;
+    volume_panel_rect(&panel_x, &panel_y);
+
+    Gpu::fill_block(panel_x, panel_y, COLOR_NASUA_START_MENU,
+                    VOLUME_PANEL_WIDTH, VOLUME_PANEL_HEIGHT);
+    Gpu::draw_rect(panel_x, panel_y, panel_x + VOLUME_PANEL_WIDTH,
+                   panel_y + VOLUME_PANEL_HEIGHT, COLOR_BORDER);
+    Gpu::draw_rect(panel_x, panel_y, panel_x + VOLUME_PANEL_WIDTH,
+                   panel_y + NOTIFICATION_PANEL_HEADER_HEIGHT, COLOR_NASUA_DARK);
+    Gpu::print_at8("VOL", panel_x + 8, panel_y + 12, COLOR_WHITE);
+
+    int track_x = 0;
+    int track_top = 0;
+    int track_bottom = 0;
+    volume_panel_track_geometry(&track_x, &track_top, &track_bottom);
+    const int track_height = track_bottom - track_top;
+    Gpu::fill_block(track_x, track_top, COLOR_BUTTON_HL,
+                    VOLUME_TRACK_WIDTH, track_height);
+    const int fill_height = notification_panel_muted
+        ? 0
+        : track_height * notification_panel_volume / 100;
+    if (fill_height > 0)
+    {
+        Gpu::fill_block(track_x, track_bottom - fill_height, 0xFF9FB2C8,
+                        VOLUME_TRACK_WIDTH, fill_height);
+    }
+    int thumb_y = track_bottom - fill_height - 3;
+    if (thumb_y > track_bottom - 5)
+    {
+        thumb_y = track_bottom - 5;
+    }
+    if (thumb_y < track_top - 2)
+    {
+        thumb_y = track_top - 2;
+    }
+    Gpu::fill_block(track_x - 3, thumb_y, COLOR_WHITE,
+                    VOLUME_TRACK_WIDTH + 6, 7);
+    Gpu::draw_rect(track_x - 3, thumb_y, track_x + VOLUME_TRACK_WIDTH + 3,
+                   thumb_y + 7, COLOR_BUTTON_HL);
+    Gpu::draw_rect(track_x, track_top, track_x + VOLUME_TRACK_WIDTH, track_bottom,
+                   COLOR_NASUA_DARKER);
+
+    char percent_text[8] = {};
+    if (notification_panel_muted)
+    {
+        strcpy(percent_text, "MUTE");
+    }
+    else if (notification_panel_volume >= 100)
+    {
+        strcpy(percent_text, "100%");
+    }
+    else if (notification_panel_volume < 10)
+    {
+        percent_text[0] = static_cast<char>('0' + notification_panel_volume);
+        percent_text[1] = '%';
+        percent_text[2] = '\0';
+    }
+    else
+    {
+        percent_text[0] = static_cast<char>('0' + notification_panel_volume / 10);
+        percent_text[1] = static_cast<char>('0' + notification_panel_volume % 10);
+        percent_text[2] = '%';
+        percent_text[3] = '\0';
+    }
+    const size_t percent_x = static_cast<size_t>(track_x + VOLUME_TRACK_WIDTH / 2) -
+        strlen(percent_text) * 2;
+    Gpu::print_at8_clipped(percent_text, percent_x, track_bottom + 4,
+                           COLOR_GRAY, panel_x + 2, panel_x + VOLUME_PANEL_WIDTH - 2);
+
+    const int meter_x = panel_x + 6;
+    const int meter_width = VOLUME_PANEL_WIDTH - 12;
+    const int meter_y = track_bottom + 18;
+    Gpu::fill_block(meter_x, meter_y, COLOR_NASUA_DARKER, meter_width, 4);
+    const int meter_fill = notification_panel_muted
+        ? 0
+        : meter_width * notification_panel_volume / 100;
+    if (meter_fill > 0)
+    {
+        Gpu::fill_block(meter_x, meter_y, 0xFF9FB2C8, meter_fill, 4);
+    }
+    Gpu::draw_rect(meter_x, meter_y, meter_x + meter_width, meter_y + 4,
+                   COLOR_BUTTON_HL);
+}
+
+static void media_popup_show()
+{
+    media_popup_open = true;
+    media_popup_active_tick = Timer::pit_get_ticks();
+}
+
+static void draw_media_popup_button(int x, int y, int width, const char* label)
+{
+    const bool hover = Mouse::x >= x && Mouse::x < x + width &&
+        Mouse::y >= y && Mouse::y < y + MEDIA_BUTTON_HEIGHT;
+    const uint32_t background = hover ? COLOR_BUTTON_FACE : COLOR_NASUA_DARK;
+    Gpu::fill_block(x, y, background, width, MEDIA_BUTTON_HEIGHT);
+    Gpu::draw_rect(x, y, x + width, y + MEDIA_BUTTON_HEIGHT, COLOR_BUTTON_HL);
+    const size_t label_len = strlen(label);
+    const size_t text_x = static_cast<size_t>(x) + (width - label_len * 5) / 2;
+    Gpu::print_at8_clipped(label, text_x,
+                           static_cast<size_t>(y) + (MEDIA_BUTTON_HEIGHT - 8) / 2,
+                           COLOR_WHITE, static_cast<size_t>(x) + 2,
+                           static_cast<size_t>(x + width) - 2);
+}
+
+static void draw_media_popup()
+{
+    if (!media_popup_open || Gpu::fb == nullptr)
+    {
+        return;
+    }
+
+    int popup_x = 0;
+    int popup_y = 0;
+    media_popup_rect(&popup_x, &popup_y);
+    const int popup_w = MEDIA_POPUP_WIDTH;
+    const int popup_h = MEDIA_POPUP_HEIGHT;
+
+    const uint64_t now = Timer::pit_get_ticks();
+    int vol_panel_x = 0;
+    int vol_panel_y = 0;
+    volume_panel_rect(&vol_panel_x, &vol_panel_y);
+    const bool hovered =
+        (Mouse::x >= popup_x && Mouse::x < popup_x + popup_w &&
+         Mouse::y >= popup_y && Mouse::y < popup_y + popup_h) ||
+        (Mouse::x >= vol_panel_x && Mouse::x < vol_panel_x + VOLUME_PANEL_WIDTH &&
+         Mouse::y >= vol_panel_y && Mouse::y < vol_panel_y + VOLUME_PANEL_HEIGHT);
+    if (hovered)
+    {
+        media_popup_active_tick = now;
+    }
+    else if (now - media_popup_active_tick > MEDIA_POPUP_TIMEOUT_TICKS)
+    {
+        media_popup_open = false;
+        return;
+    }
+
+    Gpu::fill_block(popup_x, popup_y, COLOR_NASUA_START_MENU, popup_w, popup_h);
+    Gpu::draw_rect(popup_x, popup_y, popup_x + popup_w, popup_y + popup_h, COLOR_BORDER);
+    Gpu::draw_rect(popup_x, popup_y, popup_x + popup_w,
+                   popup_y + NOTIFICATION_PANEL_HEADER_HEIGHT, COLOR_NASUA_DARK);
+    Gpu::print_at8("MEDIA", popup_x + 10, popup_y + 12, COLOR_WHITE);
+
+    Gpu::print_at8_clipped("Nothing playing", popup_x + 12, popup_y + 44,
+                           media_playing ? COLOR_WHITE : COLOR_GRAY,
+                           popup_x + 8, popup_x + popup_w - 8);
+
+    int prev_x = 0;
+    int play_x = 0;
+    int next_x = 0;
+    int transport_y = 0;
+    media_popup_transport_geometry(&prev_x, &play_x, &next_x, &transport_y);
+    draw_media_popup_button(prev_x, transport_y, MEDIA_BUTTON_WIDTH, "|<");
+    draw_media_popup_button(play_x, transport_y, MEDIA_BUTTON_WIDTH,
+                            media_playing ? "STOP" : "PLAY");
+    draw_media_popup_button(next_x, transport_y, MEDIA_BUTTON_WIDTH, ">|");
+
+    draw_volume_panel();
+}
+
+void desktop_handle_overlay_drag(bool left_held)
+{
+    if (!media_popup_open || !left_held || Gpu::fb == nullptr)
+    {
+        return;
+    }
+
+    int vol_x = 0;
+    int vol_top = 0;
+    int vol_bottom = 0;
+    volume_panel_track_geometry(&vol_x, &vol_top, &vol_bottom);
+    if (Mouse::x < vol_x - 4 || Mouse::x >= vol_x + VOLUME_TRACK_WIDTH + 4 ||
+        Mouse::y < vol_top - 4 || Mouse::y >= vol_bottom + 4)
+    {
+        return;
+    }
+
+    int volume = (vol_bottom - Mouse::y) * 100 / (vol_bottom - vol_top);
+    if (volume < 0)
+    {
+        volume = 0;
+    }
+    else if (volume > 100)
+    {
+        volume = 100;
+    }
+    notification_panel_volume = volume;
+    if (volume > 0)
+    {
+        notification_panel_muted = false;
+    }
+    media_popup_active_tick = Timer::pit_get_ticks();
+}
+
+bool desktop_handle_taskbar_click(int mouse_x, int mouse_y)
+{
+    if (Gpu::fb == nullptr || auth_current_username() == nullptr || menu_start_open)
+    {
+        return false;
+    }
+
+    const int taskbar_top = static_cast<int>(Gpu::fb->height) - static_cast<int>(bar_h_scaled);
+    const bool over_taskbar = mouse_y >= taskbar_top && mouse_y < static_cast<int>(Gpu::fb->height);
+    const bool over_clock = over_taskbar &&
+        mouse_x >= static_cast<int>(Gpu::fb->width) - NOTIFICATION_PANEL_CLOCK_CLICK_WIDTH;
+
+    int panel_x = 0;
+    int panel_y = 0;
+    notification_panel_rect(&panel_x, &panel_y);
+    const bool over_panel = notification_panel_open &&
+        mouse_x >= panel_x && mouse_x < panel_x + NOTIFICATION_PANEL_WIDTH &&
+        mouse_y >= panel_y && mouse_y < panel_y + NOTIFICATION_PANEL_HEIGHT;
+
+    int popup_x = 0;
+    int popup_y = 0;
+    media_popup_rect(&popup_x, &popup_y);
+    int vol_panel_x = 0;
+    int vol_panel_y = 0;
+    volume_panel_rect(&vol_panel_x, &vol_panel_y);
+    const bool over_media = media_popup_open &&
+        ((mouse_x >= popup_x && mouse_x < popup_x + MEDIA_POPUP_WIDTH &&
+          mouse_y >= popup_y && mouse_y < popup_y + MEDIA_POPUP_HEIGHT) ||
+         (mouse_x >= vol_panel_x && mouse_x < vol_panel_x + VOLUME_PANEL_WIDTH &&
+          mouse_y >= vol_panel_y && mouse_y < vol_panel_y + VOLUME_PANEL_HEIGHT));
+
+    if (over_media)
+    {
+        media_popup_active_tick = Timer::pit_get_ticks();
+        Uart::puts("[GUI-DBG] media click x=");
+        Uart::putdec((uint64_t)mouse_x);
+        Uart::puts(" y=");
+        Uart::putdec((uint64_t)mouse_y);
+        Uart::putc('\n');
+
+        int prev_x = 0;
+        int play_x = 0;
+        int next_x = 0;
+        int transport_y = 0;
+        media_popup_transport_geometry(&prev_x, &play_x, &next_x, &transport_y);
+        if (mouse_x >= play_x && mouse_x < play_x + MEDIA_BUTTON_WIDTH &&
+            mouse_y >= transport_y && mouse_y < transport_y + MEDIA_BUTTON_HEIGHT)
+        {
+            media_playing = !media_playing;
+            return true;
+        }
+        if (((mouse_x >= prev_x && mouse_x < prev_x + MEDIA_BUTTON_WIDTH) ||
+             (mouse_x >= next_x && mouse_x < next_x + MEDIA_BUTTON_WIDTH)) &&
+            mouse_y >= transport_y && mouse_y < transport_y + MEDIA_BUTTON_HEIGHT)
+        {
+            return true;
+        }
+
+        int vol_x = 0;
+        int vol_top = 0;
+        int vol_bottom = 0;
+        volume_panel_track_geometry(&vol_x, &vol_top, &vol_bottom);
+        if (mouse_x >= vol_x - 4 && mouse_x < vol_x + VOLUME_TRACK_WIDTH + 4 &&
+            mouse_y >= vol_top - 4 && mouse_y < vol_bottom + 4)
+        {
+            int volume = (vol_bottom - mouse_y) * 100 / (vol_bottom - vol_top);
+            if (volume < 0)
+            {
+                volume = 0;
+            }
+            else if (volume > 100)
+            {
+                volume = 100;
+            }
+            notification_panel_volume = volume;
+            if (volume > 0)
+            {
+                notification_panel_muted = false;
+            }
+            Uart::puts("[GUI-DBG] vol click -> ");
+            Uart::putdec((uint64_t)volume);
+            Uart::putc('\n');
+        }
+        return true;
+    }
+
+    if (media_popup_open)
+    {
+        media_popup_open = false;
+    }
+
+    if (over_panel)
+    {
+        const int button_x = panel_x + 8;
+        const int button_top = panel_y + NOTIFICATION_PANEL_HEADER_HEIGHT + 10;
+        const int button_step = NOTIFICATION_PANEL_BUTTON_HEIGHT + NOTIFICATION_PANEL_BUTTON_GAP;
+        const int buttons_bottom = button_top + NOTIFICATION_PANEL_BUTTON_COUNT * button_step -
+            NOTIFICATION_PANEL_BUTTON_GAP;
+        if (mouse_y >= button_top && mouse_y < buttons_bottom &&
+            mouse_x >= button_x && mouse_x < button_x + NOTIFICATION_PANEL_BUTTON_WIDTH)
+        {
+            const int row = (mouse_y - button_top) / button_step;
+            if (row <= 2)
+            {
+                if (row == 0 && notification_panel_volume < 100)
+                {
+                    notification_panel_volume += 10;
+                }
+                else if (row == 1 && notification_panel_volume > 0)
+                {
+                    notification_panel_volume -= 10;
+                }
+                else if (row == 2)
+                {
+                    notification_panel_muted = !notification_panel_muted;
+                }
+                media_popup_show();
+            }
+            else if (row == 3)
+            {
+                notification_panel_wifi = !notification_panel_wifi;
+            }
+            else if (row == 4)
+            {
+                notification_panel_bluetooth = !notification_panel_bluetooth;
+            }
+            else if (row == 5)
+            {
+                set_desktop_dark_mode(!desktop_dark_mode);
+            }
+            else if (row == 6)
+            {
+                int exit_code = 0;
+                napp_run("settings", &exit_code);
+            }
+            return true;
+        }
+
+        const int clear_width = 88;
+        const int clear_x = panel_x + NOTIFICATION_PANEL_WIDTH - 8 - clear_width;
+        const int footer_y = panel_y + NOTIFICATION_PANEL_HEIGHT - NOTIFICATION_PANEL_FOOTER_HEIGHT;
+        if (notification_count > 0 && mouse_x >= clear_x && mouse_x < clear_x + clear_width &&
+            mouse_y >= footer_y && mouse_y < panel_y + NOTIFICATION_PANEL_HEIGHT)
+        {
+            notification_clear();
+            return true;
+        }
+        return true;
+    }
+
+    if (over_clock)
+    {
+        notification_panel_open = !notification_panel_open;
+        if (notification_panel_open)
+        {
+            notification_panel_scroll = 0;
+        }
+        return true;
+    }
+
+    if (notification_panel_open)
+    {
+        notification_panel_open = false;
+    }
+    return false;
+}
+
+bool desktop_handle_panel_scroll(int direction)
+{
+    if (!notification_panel_open || Gpu::fb == nullptr || direction == 0)
+    {
+        return false;
+    }
+
+    int panel_x = 0;
+    int panel_y = 0;
+    notification_panel_rect(&panel_x, &panel_y);
+    if (Mouse::x < panel_x || Mouse::x >= panel_x + NOTIFICATION_PANEL_WIDTH ||
+        Mouse::y < panel_y + NOTIFICATION_PANEL_HEADER_HEIGHT ||
+        Mouse::y >= panel_y + NOTIFICATION_PANEL_HEIGHT - NOTIFICATION_PANEL_FOOTER_HEIGHT)
+    {
+        return false;
+    }
+
+    const int visible_rows = notification_panel_visible_rows();
+    const int max_scroll = notification_count > visible_rows
+        ? notification_count - visible_rows
+        : 0;
+    notification_panel_scroll += direction;
+    if (notification_panel_scroll < 0)
+    {
+        notification_panel_scroll = 0;
+    }
+    else if (notification_panel_scroll > max_scroll)
+    {
+        notification_panel_scroll = max_scroll;
+    }
+    return true;
+}
+
 void draw_desktop_overlay()
 {
     if (Gpu::fb == nullptr || auth_current_username() == nullptr || menu_start_open)
@@ -742,6 +1408,9 @@ void draw_desktop_overlay()
                                    x + 8, x + width - 8);
         }
     }
+
+    draw_notification_panel();
+    draw_media_popup();
 
     if (desktop_status[0] != '\0')
     {
@@ -961,4 +1630,6 @@ void desktop_dismiss_overlays()
     desktop_menu_submenu = 0;
     desktop_prompt = DESKTOP_PROMPT_NONE;
     desktop_properties_open = false;
+    notification_panel_open = false;
+    media_popup_open = false;
 }

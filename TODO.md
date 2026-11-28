@@ -15,8 +15,8 @@
 * [x]    BootManager
 
 2. GUI i pulpit
-* [ ]    System powiadomień
-* [ ]    Panel powiadomień w prawym dolnym rogu (otwierany kliknięciem w zegar): po prawej lista powiadomień, po lewej przyciski (np. głośność +/−/wycisz, tryb ciemny, ustawienia) — na razie mogą być wizualne z pustymi funkcjami
+* [x]    System powiadomień
+* [x]    Panel powiadomień w prawym dolnym rogu (otwierany kliknięciem w zegar): po prawej lista powiadomień, po lewej przyciski (np. głośność +/−/wycisz, tryb ciemny, ustawienia) — na razie mogą być wizualne z pustymi funkcjami
 * [ ]    Menu kontekstowe (prawy przycisk myszy): kopiuj, wklej, nowy folder/plik, rename, delete, właściwości — w File Explorerze, Terminalu i na pulpicie
 * [ ]    Systemowy schowek (clipboard): kopiuj/wklej w Terminalu i SuaEdit
 * [ ]    Kosz (Trash): usuwanie plików do kosza zamiast bezpośredniego kasowania, przywracanie i opróżnianie

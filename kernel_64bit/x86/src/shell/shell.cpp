@@ -11,6 +11,7 @@
 #include "kernel/kernel_panic/kernel_panic.hpp"
 #include "system/sysfunc/logger/logger.hpp"
 #include "system/sysfunc/rand/rand.hpp"
+#include "system/sysfunc/notification_manager/notification_manager.hpp"
 
 #include "drivers/gpu/driver.hpp"
 #include "system/gui/vars/colors.hpp"
@@ -122,6 +123,9 @@ static const HelpCommand HELP_COMMANDS[] =
      "   <user> <path>                     - Assign an existing account as owner\n"},
     {"permissions", "Show effective path owner and permissions",
      "   [path]                            - Defaults to the current directory\n"},
+    {"notify", "Send a desktop notification",
+     "   --title <text>                     - (Required) Notification title\n"
+     "   --text <text>                      - (Required) Notification message\n"},
 };
 
 static constexpr uint32_t HELP_COMMAND_COUNT = sizeof(HELP_COMMANDS) / sizeof(HELP_COMMANDS[0]);
@@ -199,6 +203,28 @@ static int build_argv(const char* args, const char** argv, int max_args)
     }
 
     return argc;
+}
+
+// Parse a flag value: quoted string or single word
+static void parse_flag_value(const char* ptr, char* out, size_t capacity)
+{
+    size_t i = 0;
+    if (*ptr == '"')
+    {
+        ++ptr;
+        while (*ptr != '\0' && *ptr != '"' && i + 1 < capacity)
+        {
+            out[i++] = *ptr++;
+        }
+    }
+    else
+    {
+        while (*ptr != '\0' && *ptr != ' ' && i + 1 < capacity)
+        {
+            out[i++] = *ptr++;
+        }
+    }
+    out[i] = '\0';
 }
 
 // Main shell function
@@ -1545,6 +1571,36 @@ void execute_command(const char *cmd)
                     Gpu::print("/4 packets received.\n");
                 }
             }
+        }
+    }
+
+
+    // 30. Command: notify
+    else if (cmd_name_len == 6 && Memory::memcmp(cmd, "notify", 6) == 0)
+    {
+        char title[NOTIFICATION_TITLE_LENGTH] = {};
+        char message[NOTIFICATION_TEXT_LENGTH] = {};
+
+        const char* title_flag = strstr(args, "--title ");
+        const char* text_flag = strstr(args, "--text ");
+
+        if (title_flag)
+        {
+            parse_flag_value(title_flag + 8, title, sizeof(title));
+        }
+        if (text_flag)
+        {
+            parse_flag_value(text_flag + 7, message, sizeof(message));
+        }
+
+        if (title[0] == '\0' || message[0] == '\0')
+        {
+            Gpu::print_error("Usage: notify --title <title> --text <message>\n");
+        }
+        else
+        {
+            notification_push(title, message);
+            Gpu::print_info("Notification sent.\n");
         }
     }
 

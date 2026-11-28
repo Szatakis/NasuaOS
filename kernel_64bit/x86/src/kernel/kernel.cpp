@@ -20,6 +20,7 @@
 #include "system/gui/gui.hpp"
 
 #include "system/sysfunc/logger/logger.hpp"
+#include "system/sysfunc/notification_manager/notification_manager.hpp"
 #include "kernel/boot/boot_splash.hpp"
 #include "kernel/kernel_panic/kernel_panic.hpp"
 
@@ -237,6 +238,8 @@ extern "C" void kmain()
 
     BootSplash::add_log("GUI", "Starting desktop environment");
     BootSplash::finish();
+
+    notification_push("NasuaOS", "Witaj w systemie! Kliknij zegar w prawym dolnym rogu, aby zobaczyc powiadomienia.");
 
     // Main loop
     for (;;) 
