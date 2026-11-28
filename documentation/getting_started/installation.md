@@ -7,9 +7,16 @@ NasuaOS ships as prebuilt ISO and HDD images and can also be built from source.
 Prebuilt images are available in the `iso` branch of the repository:
 
 - **NasuaOS-x86_64.iso** — Bootable ISO for QEMU, VirtualBox, and real hardware (UEFI + BIOS)
+- **NasuaOS-x86_64.iso.xz** — xz-compressed ISO for smaller downloads
 - **NasuaOS-x86_64.hdd** — Virtual hard disk image for virtual machines
 
 Download the latest images from the [iso branch](https://github.com/Szatakis/NasuaOS/tree/iso).
+
+If you download the `.iso.xz` file, decompress it first:
+
+```bash
+xz -d NasuaOS-x86_64.iso.xz   # or: unxz NasuaOS-x86_64.iso.xz
+```
 
 ## System Requirements
 

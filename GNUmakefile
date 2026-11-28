@@ -69,6 +69,17 @@ test-host:
 .PHONY: all-hdd
 all-hdd: $(IMAGE_NAME).hdd
 
+# Compresses the bootable ISO for distribution. xz gives the best ratio on
+# the mostly-binary ISO payload. Decompress before booting or flashing:
+#   xz -d NasuaOS-x86_64.iso.xz   (or: unxz NasuaOS-x86_64.iso.xz)
+XZFLAGS ?= -9 -T0
+
+.PHONY: compress
+compress: $(IMAGE_NAME).iso.xz
+
+$(IMAGE_NAME).iso.xz: $(IMAGE_NAME).iso
+	xz $(XZFLAGS) -k -f $<
+
 .PHONY: run
 run: run-x86_64
 
@@ -376,11 +387,11 @@ clean:
 	$(MAKE) -C kernel_32bit clean
 	$(MAKE) -C kernel_64bit clean
 	$(MAKE) -C utilities clean
-	rm -rf iso_root $(IMAGE_NAME).iso $(IMAGE_NAME).hdd
+	rm -rf iso_root $(IMAGE_NAME).iso $(IMAGE_NAME).iso.xz $(IMAGE_NAME).hdd
 
 .PHONY: distclean
 distclean:
 	$(MAKE) -C kernel_32bit distclean
 	$(MAKE) -C kernel_64bit distclean
 	$(MAKE) -C utilities distclean
-	rm -rf iso_root *.iso *.hdd limine-binary edk2-bins *.img $(GENERATED_LIMINE)
+	rm -rf iso_root *.iso *.iso.xz *.hdd limine-binary edk2-bins *.img $(GENERATED_LIMINE)

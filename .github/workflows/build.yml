@@ -37,13 +37,17 @@ jobs:
             clang \
             lld \
             nasm \
-            mtools
+            mtools \
+            xz-utils
 
       - name: Build ISO
         run: make all
 
       - name: Build HDD image
         run: make all-hdd
+
+      - name: Compress ISO
+        run: make compress
 
       - name: Find generated images
         run: |
@@ -76,6 +80,13 @@ jobs:
           cp "$ISO" release/NasuaOS.iso
           cp "$HDD" release/NasuaOS.hdd
 
+          ISO_XZ=$(find . -type f -name "*.iso.xz" -not -path "./release/*" -print -quit)
+          if [ -z "$ISO_XZ" ]; then
+            echo "ERROR: Compressed ISO image was not generated!"
+            exit 1
+          fi
+          cp "$ISO_XZ" release/NasuaOS.iso.xz
+
           cd release
 
           cat > release_notes.md <<'EOF'
@@ -90,6 +101,7 @@ jobs:
           | Image | Description |
           |-------|-------------|
           | **NasuaOS.iso** | Bootable ISO image for CD/DVD or USB media. Compatible with QEMU, VirtualBox, and real hardware. |
+          | **NasuaOS.iso.xz** | xz-compressed ISO for smaller downloads. Decompress with `xz -d NasuaOS.iso.xz` before use. |
           | **NasuaOS.hdd** | Virtual hard disk image intended primarily for QEMU and other virtual machines. |
 
           ## Running in QEMU
@@ -117,6 +129,7 @@ jobs:
           make_latest: true
           files: |
             release/NasuaOS.iso
+            release/NasuaOS.iso.xz
             release/NasuaOS.hdd
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

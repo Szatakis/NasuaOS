@@ -29,8 +29,9 @@ jobs:
             clang \
             lld \
             nasm \
-            mtools
-            
+            mtools \
+            xz-utils
+
       - name: Build ISO
         run: |
           make all
@@ -39,16 +40,21 @@ jobs:
         run: |
           make all-hdd
 
+      - name: Compress ISO
+        run: |
+          make compress
+
       - name: Find images
         run: |
           echo "Generated files:"
-          find . \( -name "*.iso" -o -name "*.hdd" \) -type f
+          find . \( -name "*.iso" -o -name "*.iso.xz" -o -name "*.hdd" \) -type f
 
       - name: Prepare release
         run: |
           mkdir release
 
-          cp "$(find . -name "*.iso" -type f | head -n 1)" release/NasuaOS.iso
+          cp "$(find . -name "*.iso" -type f -not -name "*.iso.xz" | head -n 1)" release/NasuaOS.iso
+          cp "$(find . -name "*.iso.xz" -type f | head -n 1)" release/NasuaOS.iso.xz
           cp "$(find . -name "*.hdd" -type f | head -n 1)" release/NasuaOS.hdd
 
           printf "# NasuaOS %s\n\n" "${GITHUB_REF_NAME}" > release/README.md
@@ -58,6 +64,7 @@ jobs:
           printf "| File | Description |\n" >> release/README.md
           printf "|------|-------------|\n" >> release/README.md
           printf "| **NasuaOS.iso** | Bootable ISO image |\n" >> release/README.md
+          printf "| **NasuaOS.iso.xz** | xz-compressed ISO (decompress with `xz -d` before use) |\n" >> release/README.md
           printf "| **NasuaOS.hdd** | Hard disk image |\n\n" >> release/README.md
 
           printf "## QEMU\n\n" >> release/README.md
@@ -78,11 +85,13 @@ jobs:
             ### Downloads
 
             - `NasuaOS.iso` — bootable ISO image
+            - `NasuaOS.iso.xz` — xz-compressed ISO (smaller download)
             - `NasuaOS.hdd` — hard disk image
 
             Tested build generated automatically by GitHub Actions.
           files: |
             release/NasuaOS.iso
+            release/NasuaOS.iso.xz
             release/NasuaOS.hdd
             release/README.md
           draft: false

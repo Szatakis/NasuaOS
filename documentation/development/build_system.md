@@ -47,6 +47,7 @@ architectures. Kernel sources live in `kernel_64bit/<arch>/` and
 | `make run-loongarch32` | Boot the loongarch32 UART shell in QEMU       |
 | `make run-hdd`      | Build and run in QEMU (HDD mode)                 |
 | `make all-hdd`      | Build ISO and HDD images                         |
+| `make compress`     | Compress the ISO to `NasuaOS-x86_64.iso.xz` (xz) |
 | `make clean`        | Remove build artifacts (keeps downloads)         |
 | `make distclean`    | Full clean (removes all generated files)         |
 | `make run-bios`     | Run in QEMU with BIOS mode                       |
@@ -202,7 +203,25 @@ CI performs:
 | `utilities/rootfs/rootfs.img` | `utilities/rootfs/` | FAT16 rootfs image                       |
 | `iso/limine.conf`             | `iso/`              | Generated boot config                    |
 | `NasuaOS-x86_64.iso`          | Root                | Final bootable ISO                       |
+| `NasuaOS-x86_64.iso.xz`       | Root                | xz-compressed ISO (with `make compress`) |
 | `NasuaOS-x86_64.hdd`          | Root                | Bootable HDD image (with `make all-hdd`) |
+
+## Compressing for Distribution
+
+`make compress` produces `NasuaOS-x86_64.iso.xz`, an xz-compressed copy of
+the bootable ISO for smaller downloads. The compression level and thread
+count can be tuned with `XZFLAGS`:
+
+```bash
+make compress XZFLAGS="-9e -T0"
+```
+
+The `.xz` file is a distribution artifact only — decompress it before
+booting in QEMU or writing it to removable media:
+
+```bash
+xz -d NasuaOS-x86_64.iso.xz   # or: unxz NasuaOS-x86_64.iso.xz
+```
 
 ## Testing
 

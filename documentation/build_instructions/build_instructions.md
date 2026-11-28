@@ -18,6 +18,7 @@ Install the following tools before building:
 - Mtools
 - Python 3
 - UnZip
+- XZ-Utils
 - QEMU *(optional, recommended for testing (best 10.2.50))*
 
 ## Clone the Repository
@@ -97,6 +98,7 @@ Inside your Linux distribution, follow the **Ubuntu / Debian** instructions abov
 |---------|-------------|
 | `make all` | Build NasuaOS |
 | `make run` | Build and run in QEMU |
+| `make compress` | Compress the ISO to `NasuaOS-x86_64.iso.xz` (requires `xz`) |
 | `make clean` | Remove build artifacts |
 
 # Troubleshooting

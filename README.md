@@ -109,6 +109,7 @@ The branch contains automatically generated builds:
 | Image | Description |
 |:---|:---|
 | `NasuaOS.iso` | Bootable ISO image for QEMU, VirtualBox and real hardware |
+| `NasuaOS.iso.xz` | xz-compressed ISO for smaller downloads (`make compress`) |
 | `NasuaOS.hdd` | HDD disk image for virtual machines |
 
 [![Download Builds](https://img.shields.io/badge/Download-ISO%20%2F%20HDD-blue?style=for-the-badge&logo=github)](https://github.com/Szatakis/NasuaOS/releases#release-latest)
