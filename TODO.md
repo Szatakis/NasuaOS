@@ -35,18 +35,18 @@
 * [ ]    USB 2.0
 * [ ]    USB 3.0
 * [ ]    USB HID – klawiatury i myszy
-* [ ]    Sterowniki audio
-* [ ]    AC’97
-* [ ]    Intel HDA
-* [ ]    PCI / PCIe
+* [x]    Sterowniki audio
+* [x]    AC’97
+* [x]    Intel HDA
+* [x]    PCI / PCIe
 * [ ]    AHCI / SATA
 * [ ]    NVMe
-* [ ]    Virtio GPU
-* [ ]    Virtio Network
+* [x]    Virtio GPU
+* [x]    Virtio Network
 * [ ]    Ethernet
-* [ ]    DHCP
-* [ ]    TCP/IP
-* [ ]    DNS
+* [x]    DHCP
+* [x]    TCP/IP
+* [x]    DNS
 * [ ]    IPv4 / IPv6
 
 8. Bezpieczeństwo

@@ -8,6 +8,7 @@
 #include "drivers/timer/driver.hpp"
 #include "drivers/uart/driver.hpp"
 #include "drivers/network/driver.hpp"
+#include "drivers/audio/driver.hpp"
 
 #include "system/filesystem/fat/fat.hpp"
 #include "system/filesystem/clawfs/clawfs.hpp"
@@ -1357,6 +1358,442 @@ static int32_t napp_api_https_get(const char* hostname, uint16_t port, const cha
     return Network::https_get(hostname, port, path, response, response_capacity, timeout_ms);
 }
 
+// ---------------------------------------------------------------------------
+// ABI 18: directory listing
+// ---------------------------------------------------------------------------
+
+static void napp_dirent_set_name(napp_dirent* entry, const char* name)
+{
+    uint32_t index = 0;
+    while (name != nullptr && name[index] != '\0' &&
+           index < NAPP_DIRENT_NAME_LENGTH - 1)
+    {
+        entry->name[index] = name[index];
+        ++index;
+    }
+    entry->name[index] = '\0';
+}
+
+static bool napp_dirent_name_exists(const napp_dirent* entries, uint32_t count,
+                                    const char* name)
+{
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        uint32_t j = 0;
+        while (entries[i].name[j] != '\0' && name[j] != '\0' &&
+               entries[i].name[j] == name[j])
+        {
+            ++j;
+        }
+        if (entries[i].name[j] == '\0' && name[j] == '\0')
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint32_t napp_api_list_directory(const char* path, napp_dirent* entries,
+                                        uint32_t max_entries)
+{
+    if (entries == nullptr || max_entries == 0 || path == nullptr)
+    {
+        return 0;
+    }
+
+    char absolute_path[256];
+    if (!napp_api_clawfs_build_file_path(path, absolute_path))
+    {
+        return 0;
+    }
+
+    uint32_t count = 0;
+
+    // ClawFS directory entries first.
+    const uint32_t sector = get_sector_by_path(absolute_path);
+    if (sector != 0)
+    {
+        uint8_t buffer[512];
+        if (Disk::read_sector(sector, buffer))
+        {
+            const CLAWFSEntry* raw = reinterpret_cast<const CLAWFSEntry*>(buffer);
+            const uint32_t raw_count = sizeof(buffer) / sizeof(CLAWFSEntry);
+            for (uint32_t i = 0; i < raw_count && count < max_entries; ++i)
+            {
+                if (raw[i].name[0] == '\0' || raw[i].data_sector == 0)
+                {
+                    continue;
+                }
+                napp_dirent_set_name(&entries[count], raw[i].name);
+                entries[count].type = raw[i].type == CLAWFS_DIRECTORY ? 1 : 0;
+                ++count;
+            }
+        }
+    }
+
+    // FAT rootfs entries that are not already listed (union of both views).
+    if (rootfs_mounted)
+    {
+        static fat_entry_info infos[32];
+        const uint32_t limit = max_entries - count < 32 ? max_entries - count : 32;
+        const uint32_t fat_count = fat_list_directory(&rootfs_volume, absolute_path,
+                                                      infos, limit);
+        for (uint32_t i = 0; i < fat_count && count < max_entries; ++i)
+        {
+            if (infos[i].name[0] == '\0' ||
+                napp_dirent_name_exists(entries, count, infos[i].name))
+            {
+                continue;
+            }
+            napp_dirent_set_name(&entries[count], infos[i].name);
+            entries[count].type = infos[i].directory ? 1 : 0;
+            ++count;
+        }
+    }
+
+    return count;
+}
+
+// ---------------------------------------------------------------------------
+// ABI 18: WAV audio playback
+// ---------------------------------------------------------------------------
+
+struct napp_audio_job
+{
+    uint32_t id;
+    volatile int32_t state; // 0 = running, 1 = done, -1 = failed
+    int16_t* pcm;
+    uint32_t frames;
+    uint32_t sample_rate;
+    uint8_t channels;
+};
+
+static napp_audio_job audio_job;
+static bool audio_job_active = false;
+static uint32_t audio_next_job_id = 1;
+
+static void napp_audio_worker(void*)
+{
+    const bool ok = Audio::play(audio_job.pcm, audio_job.frames,
+                                audio_job.sample_rate, audio_job.channels);
+    Memory::heap::kfree(audio_job.pcm);
+    audio_job.pcm = nullptr;
+    audio_job.state = ok ? 1 : -1;
+    audio_job_active = false;
+    Scheduler::exit_current();
+}
+
+static uint8_t* napp_audio_load_file(const char* path, uint32_t* out_size)
+{
+    constexpr uint32_t MAX_AUDIO_FILE_SIZE = 64 * 1024 * 1024;
+
+    char absolute_path[256];
+    if (!napp_api_clawfs_build_file_path(path, absolute_path))
+    {
+        return nullptr;
+    }
+
+    const file_resolve_result_t resolve = resolve_system_file(absolute_path);
+    if (!resolve.exists || resolve.size == 0 || resolve.size > MAX_AUDIO_FILE_SIZE)
+    {
+        return nullptr;
+    }
+
+    uint8_t* buffer = static_cast<uint8_t*>(Memory::heap::kmalloc(resolve.size));
+    if (buffer == nullptr)
+    {
+        return nullptr;
+    }
+
+    if (resolve.source == FILE_SOURCE_CLAWFS)
+    {
+        const uint32_t sector_count = (resolve.size + 511) / 512;
+        for (uint32_t i = 0; i < sector_count; ++i)
+        {
+            uint8_t sector[512];
+            if (!Disk::read_sector(resolve.data_sector + i, sector))
+            {
+                Memory::heap::kfree(buffer);
+                return nullptr;
+            }
+            const uint32_t chunk = resolve.size - i * 512 < 512
+                ? resolve.size - i * 512 : 512;
+            Memory::memcpy(buffer + i * 512, sector, chunk);
+        }
+    }
+    else
+    {
+        uint32_t read_size = 0;
+        if (!fat_read_file(&rootfs_volume, absolute_path, buffer,
+                           resolve.size, &read_size) || read_size != resolve.size)
+        {
+            Memory::heap::kfree(buffer);
+            return nullptr;
+        }
+    }
+
+    *out_size = resolve.size;
+    return buffer;
+}
+
+static uint16_t napp_wav_u16(const uint8_t* p)
+{
+    return static_cast<uint16_t>(p[0] | (p[1] << 8));
+}
+
+static uint32_t napp_wav_u32(const uint8_t* p)
+{
+    return static_cast<uint32_t>(p[0]) |
+           (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+
+// Parses a RIFF/WAVE file into 16-bit interleaved PCM.
+static bool napp_wav_parse(const uint8_t* data, uint32_t size,
+                           int16_t** pcm_out, uint32_t* frames_out,
+                           uint32_t* rate_out, uint8_t* channels_out)
+{
+    if (data == nullptr || size < 44 || pcm_out == nullptr ||
+        frames_out == nullptr || rate_out == nullptr || channels_out == nullptr)
+    {
+        return false;
+    }
+    if (data[0] != 'R' || data[1] != 'I' || data[2] != 'F' || data[3] != 'F' ||
+        data[8] != 'W' || data[9] != 'A' || data[10] != 'V' || data[11] != 'E')
+    {
+        return false;
+    }
+
+    uint16_t format_tag = 0;
+    uint16_t channels = 0;
+    uint32_t rate = 0;
+    uint16_t block_align = 0;
+    uint16_t bits = 0;
+    const uint8_t* pcm_data = nullptr;
+    uint32_t pcm_size = 0;
+
+    uint32_t offset = 12;
+    while (offset + 8 <= size)
+    {
+        const uint8_t* chunk = data + offset;
+        const uint32_t chunk_size = napp_wav_u32(chunk + 4);
+        const uint32_t body = offset + 8;
+        if (chunk[0] == 'f' && chunk[1] == 'm' && chunk[2] == 't' && chunk[3] == ' ')
+        {
+            if (body + 16 > size)
+            {
+                return false;
+            }
+            format_tag = napp_wav_u16(data + body);
+            channels = napp_wav_u16(data + body + 2);
+            rate = napp_wav_u32(data + body + 4);
+            block_align = napp_wav_u16(data + body + 12);
+            bits = napp_wav_u16(data + body + 14);
+        }
+        else if (chunk[0] == 'd' && chunk[1] == 'a' && chunk[2] == 't' && chunk[3] == 'a')
+        {
+            if (body + chunk_size > size)
+            {
+                return false;
+            }
+            pcm_data = data + body;
+            pcm_size = chunk_size;
+        }
+        offset = body + chunk_size + (chunk_size & 1);
+    }
+
+    if (pcm_data == nullptr || pcm_size == 0 || channels == 0 ||
+        channels > 2 || rate == 0 || block_align == 0)
+    {
+        return false;
+    }
+
+    const bool is_pcm = format_tag == 1;
+    const bool is_float = format_tag == 3;
+    if ((!is_pcm && !is_float) ||
+        (is_pcm && bits != 8 && bits != 16 && bits != 24 && bits != 32) ||
+        (is_float && bits != 32))
+    {
+        return false;
+    }
+
+    const uint32_t bytes_per_sample = is_float ? 4 : (bits / 8);
+    if (block_align != channels * bytes_per_sample)
+    {
+        return false;
+    }
+
+    const uint32_t frames = pcm_size / block_align;
+    if (frames == 0 ||
+        static_cast<uint64_t>(frames) * channels * sizeof(int16_t) > 96ULL * 1024 * 1024)
+    {
+        return false;
+    }
+
+    int16_t* pcm = static_cast<int16_t*>(Memory::heap::kmalloc(
+        static_cast<size_t>(frames) * channels * sizeof(int16_t)));
+    if (pcm == nullptr)
+    {
+        return false;
+    }
+
+    const uint32_t sample_count = frames * channels;
+    for (uint32_t i = 0; i < sample_count; ++i)
+    {
+        const uint8_t* s = pcm_data + static_cast<uint64_t>(i) * bytes_per_sample;
+        int32_t value = 0;
+        if (is_float)
+        {
+            // Decode IEEE-754 float32 manually; the kernel is built without
+            // SSE so no floating-point arithmetic is available.
+            const uint32_t bits_raw = napp_wav_u32(s);
+            const uint32_t sign = bits_raw >> 31;
+            const uint32_t exp = (bits_raw >> 23) & 0xFF;
+            const uint32_t mant = bits_raw & 0x7FFFFF;
+            if (exp == 0)
+            {
+                value = 0;
+            }
+            else if (exp >= 128)
+            {
+                value = sign ? -32768 : 32767;
+            }
+            else
+            {
+                // value ~= mantissa * 2^(exp-135); shift is in 8..134.
+                const uint32_t shift = 135 - exp;
+                int32_t v = 0;
+                if (shift < 31)
+                {
+                    const uint32_t m = mant | 0x800000;
+                    v = static_cast<int32_t>((m + (1u << (shift - 1))) >> shift);
+                }
+                value = sign ? -v : v;
+            }
+        }
+        else if (bits == 8)
+        {
+            value = (static_cast<int32_t>(s[0]) - 128) << 8;
+        }
+        else if (bits == 16)
+        {
+            value = static_cast<int16_t>(napp_wav_u16(s));
+        }
+        else if (bits == 24)
+        {
+            int32_t v = static_cast<int32_t>(s[0]) |
+                        (static_cast<int32_t>(s[1]) << 8) |
+                        (static_cast<int32_t>(s[2]) << 16);
+            if (v & 0x800000)
+            {
+                v |= ~0xFFFFFF;
+            }
+            value = (v + 0x8000) >> 16;
+        }
+        else // 32-bit integer PCM
+        {
+            int32_t v = static_cast<int32_t>(napp_wav_u32(s));
+            value = (v + 0x8000) >> 16;
+        }
+        if (value > 32767)
+        {
+            value = 32767;
+        }
+        else if (value < -32768)
+        {
+            value = -32768;
+        }
+        pcm[i] = static_cast<int16_t>(value);
+    }
+
+    *pcm_out = pcm;
+    *frames_out = frames;
+    *rate_out = rate;
+    *channels_out = static_cast<uint8_t>(channels);
+    return true;
+}
+
+static bool napp_api_audio_available()
+{
+    return Audio::available();
+}
+
+static uint32_t napp_api_audio_play_wav(const char* path)
+{
+    if (path == nullptr || audio_job_active || !Audio::available())
+    {
+        return 0;
+    }
+
+    uint32_t file_size = 0;
+    uint8_t* file_data = napp_audio_load_file(path, &file_size);
+    if (file_data == nullptr)
+    {
+        return 0;
+    }
+
+    int16_t* pcm = nullptr;
+    uint32_t frames = 0;
+    uint32_t rate = 0;
+    uint8_t channels = 0;
+    const bool parsed = napp_wav_parse(file_data, file_size, &pcm,
+                                       &frames, &rate, &channels);
+    Memory::heap::kfree(file_data);
+    if (!parsed)
+    {
+        return 0;
+    }
+
+    audio_job.pcm = pcm;
+    audio_job.frames = frames;
+    audio_job.sample_rate = rate;
+    audio_job.channels = channels;
+    audio_job.state = 0;
+    audio_job.id = audio_next_job_id++;
+    if (audio_next_job_id == 0)
+    {
+        audio_next_job_id = 1;
+    }
+    audio_job_active = true;
+
+    if (Scheduler::create_task(napp_audio_worker, nullptr) == 0)
+    {
+        Memory::heap::kfree(pcm);
+        audio_job.pcm = nullptr;
+        audio_job.state = -1;
+        audio_job_active = false;
+        return 0;
+    }
+
+    return audio_job.id;
+}
+
+static int32_t napp_api_audio_play_poll(uint32_t job)
+{
+    if (job == 0 || job != audio_job.id)
+    {
+        return -1;
+    }
+    // The worker clears audio_job_active before exiting; keep returning the
+    // terminal state for the finished job instead of reporting a failure.
+    return audio_job.state == 0 && audio_job_active ? 0 : audio_job.state;
+}
+
+static void napp_api_audio_play_stop()
+{
+    Audio::stop();
+}
+
+static bool napp_api_audio_set_volume(uint32_t percent)
+{
+    if (percent > 100)
+    {
+        return false;
+    }
+    return Audio::set_volume(static_cast<uint8_t>(percent));
+}
+
 static napp_api kernel_napp_api =
 {
     NAPP_ABI_VERSION,
@@ -1402,7 +1839,13 @@ static napp_api kernel_napp_api =
     napp_api_nai_generate,
     napp_api_nai_generate_start,
     napp_api_nai_generate_poll,
-    napp_api_nai_generate_stats
+    napp_api_nai_generate_stats,
+    napp_api_list_directory,
+    napp_api_audio_available,
+    napp_api_audio_play_wav,
+    napp_api_audio_play_poll,
+    napp_api_audio_play_stop,
+    napp_api_audio_set_volume
 };
 
 // Rebases the absolute pointers stored inside a NAPP image. The image is
@@ -1649,9 +2092,91 @@ void napp_init(const void* rootfs_image, uint64_t rootfs_size)
 
     Uart::puts("[NAPP] Rootfs mounted\n");
     log(INFO, "NAPP", "Rootfs mounted");
-    
+
     // Initialize file resolver
     file_resolver_init();
+}
+
+// Prepared startup chime: decoded during iqu_init so the post-splash
+// playback path does no file I/O.
+static int16_t* startup_pcm = nullptr;
+static uint32_t startup_frames = 0;
+static uint32_t startup_rate = 0;
+static uint8_t startup_channels = 0;
+static bool startup_sound_pending = false;
+
+// Loads and decodes /startup.wav ahead of time (called once the rootfs is
+// mounted, while the rest of the system is still booting).
+void napp_prepare_startup_sound()
+{
+    if (!Audio::available() || startup_sound_pending)
+    {
+        return;
+    }
+
+    uint32_t file_size = 0;
+    uint8_t* file_data = napp_audio_load_file("/startup.wav", &file_size);
+    if (file_data == nullptr)
+    {
+        return;
+    }
+
+    int16_t* pcm = nullptr;
+    uint32_t frames = 0;
+    uint32_t rate = 0;
+    uint8_t channels = 0;
+    const bool parsed = napp_wav_parse(file_data, file_size, &pcm,
+                                       &frames, &rate, &channels);
+    Memory::heap::kfree(file_data);
+    if (!parsed)
+    {
+        return;
+    }
+
+    startup_pcm = pcm;
+    startup_frames = frames;
+    startup_rate = rate;
+    startup_channels = channels;
+    startup_sound_pending = true;
+}
+
+// Queues the prepared startup chime for asynchronous playback. Called once
+// the desktop is up so the chime does not block the boot splash.
+void napp_play_startup_sound()
+{
+    if (!startup_sound_pending)
+    {
+        return;
+    }
+    startup_sound_pending = false;
+
+    if (!Audio::available() || audio_job_active)
+    {
+        Memory::heap::kfree(startup_pcm);
+        startup_pcm = nullptr;
+        return;
+    }
+
+    audio_job.pcm = startup_pcm;
+    audio_job.frames = startup_frames;
+    audio_job.sample_rate = startup_rate;
+    audio_job.channels = startup_channels;
+    audio_job.state = 0;
+    audio_job.id = audio_next_job_id++;
+    if (audio_next_job_id == 0)
+    {
+        audio_next_job_id = 1;
+    }
+    audio_job_active = true;
+    startup_pcm = nullptr;
+
+    if (Scheduler::create_task(napp_audio_worker, nullptr) == 0)
+    {
+        Memory::heap::kfree(audio_job.pcm);
+        audio_job.pcm = nullptr;
+        audio_job.state = -1;
+        audio_job_active = false;
+    }
 }
 
 bool napp_rootfs_available()

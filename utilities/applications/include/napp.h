@@ -10,7 +10,7 @@
 // napp_api structure.
 
 #define NAPP_MAGIC 0x5050414E // 'N' 'A' 'P' 'P'
-#define NAPP_ABI_VERSION 17
+#define NAPP_ABI_VERSION 18
 #define NAPP_ABI_MIN_VERSION 6
 #define NAPP_NAME_LENGTH 32
 #define NAPP_DESCRIPTION_LENGTH 48
@@ -116,6 +116,15 @@ struct napp_system_info
     uint64_t framebuffer_width;
     uint64_t framebuffer_height;
     char architecture[32];
+};
+
+// One directory entry returned by napp_api::list_directory.
+// type: 0 = file, 1 = directory.
+#define NAPP_DIRENT_NAME_LENGTH 40
+struct napp_dirent
+{
+    char name[NAPP_DIRENT_NAME_LENGTH];
+    uint32_t type;
 };
 
 // A window owned by an application. The kernel keeps the geometry up to date
@@ -287,6 +296,24 @@ struct napp_api
     // time in milliseconds. Returns false when no completed job has stats
     // recorded yet.
     bool (*nai_generate_stats)(uint32_t* tokens, uint64_t* elapsed_ms);
+
+    // ABI 18 additions.
+    // Lists the entries of a directory (ClawFS first, FAT rootfs fallback).
+    // Returns the number of entries written, or 0 on failure.
+    uint32_t (*list_directory)(const char* path, struct napp_dirent* entries,
+                               uint32_t max_entries);
+
+    // Audio playback through the kernel sound driver (HDA / AC'97).
+    // audio_play_wav loads and parses a WAV file, then plays it on a kernel
+    // worker task; it returns a job id (0 on failure). Only one job runs at
+    // a time. audio_play_poll returns 0 while playing, 1 when finished and
+    // -1 on failure or stop. audio_play_stop requests the current playback
+    // to stop. audio_set_volume takes a percentage 0-100.
+    bool (*audio_available)(void);
+    uint32_t (*audio_play_wav)(const char* path);
+    int32_t (*audio_play_poll)(uint32_t job);
+    void (*audio_play_stop)(void);
+    bool (*audio_set_volume)(uint32_t percent);
 };
 
 typedef int (*napp_entry)(const struct napp_api* api);

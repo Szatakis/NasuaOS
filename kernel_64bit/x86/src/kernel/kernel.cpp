@@ -124,6 +124,7 @@ void iqu_init()
     BootSplash::set_progress(75);
     BootSplash::add_log("DRV", "Initializing PCI, network and USB");
     Pci::init();
+    Audio::init();
     Network::init();
     Usb::init();
 
@@ -133,6 +134,9 @@ void iqu_init()
     BootSplash::add_log("PROC", "Initializing processes and applications");
     Process::init();
     napp_init(rootfs_module_address, rootfs_module_size);
+    napp_prepare_startup_sound();
+    // Startup chime plays on a worker task so the desktop stays responsive.
+    napp_play_startup_sound();
     image_init();
     auth_init();
 
@@ -146,11 +150,6 @@ void iqu_init()
     {
         execute_command("debug --on");
         Uart::puts("DEBUG MODE ENABLED");
-    }
-
-    if (!napp_run("terminal", nullptr))
-    {
-        log(ERROR, "NAPP", "Failed to start Terminal at boot");
     }
 }
 
@@ -240,6 +239,12 @@ extern "C" void kmain()
     BootSplash::finish();
 
     notification_push("NasuaOS", "Witaj w systemie! Kliknij zegar w prawym dolnym rogu, aby zobaczyc powiadomienia.");
+
+    // Terminal launches after the splash is gone so it cannot delay the chime.
+    if (!napp_run("terminal", nullptr))
+    {
+        log(ERROR, "NAPP", "Failed to start Terminal at boot");
+    }
 
     // Main loop
     for (;;) 

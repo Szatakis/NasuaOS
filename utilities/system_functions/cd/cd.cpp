@@ -134,7 +134,12 @@ int _start(const napp_api* api)
         normalize_path(path_to_normalize, new_path);
     }
 
-    if (api->clawfs_get_sector(new_path) != 0)
+    // cd operates on the persistent ClawFS disk only: without a formatted
+    // volume there is nothing to change into, even if the FAT rootfs image
+    // happens to contain a directory with the same name.
+    const bool exists = api->clawfs_get_sector(new_path) != 0;
+
+    if (exists)
     {
         api->set_cwd(new_path);
     }

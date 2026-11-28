@@ -14,6 +14,33 @@ namespace Pci
     bool found_xhci = false;
     bool found_unknown_usb = false;
 
+    static constexpr int MAX_DEVICES = 128;
+    static DeviceInfo devices[MAX_DEVICES];
+    static int device_total = 0;
+
+    int device_count()
+    {
+        return device_total;
+    }
+
+    const DeviceInfo* device(int index)
+    {
+        if (index < 0 || index >= device_total)
+        {
+            return nullptr;
+        }
+        return &devices[index];
+    }
+
+    void enable_device(const DeviceInfo& info)
+    {
+        // Command register: bit0 = I/O space, bit1 = memory space,
+        // bit2 = bus master.
+        const uint16_t command = config_read16(info.bus, info.slot, info.function, 0x04);
+        config_write16(info.bus, info.slot, info.function, 0x04,
+                       command | 0x7);
+    }
+
 
     static void print_hex8(uint8_t value)
     {
@@ -189,6 +216,7 @@ namespace Pci
         Uart::puts("[PCI] Scanning PCI bus\n");
 
         bool found_device = false;
+        device_total = 0;
 
         for (uint16_t bus = 0; bus < 256; bus++)
         {
@@ -225,6 +253,25 @@ namespace Pci
 
 
                     print_pci_device((uint8_t)bus, slot, function, vendor, device, class_code, subclass, prog_if);
+
+                    if (device_total < MAX_DEVICES)
+                    {
+                        DeviceInfo& info = devices[device_total++];
+                        info.bus = (uint8_t)bus;
+                        info.slot = slot;
+                        info.function = function;
+                        info.vendor = vendor;
+                        info.device = device;
+                        info.class_code = class_code;
+                        info.subclass = subclass;
+                        info.prog_if = prog_if;
+                        info.revision = config_read8((uint8_t)bus, slot, function, 0x08);
+                        for (int bar = 0; bar < 6; ++bar)
+                        {
+                            info.bar[bar] = config_read32((uint8_t)bus, slot, function,
+                                                          (uint8_t)(0x10 + bar * 4));
+                        }
+                    }
 
 
                     /*

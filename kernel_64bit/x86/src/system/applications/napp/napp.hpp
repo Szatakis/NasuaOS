@@ -28,6 +28,12 @@ bool napp_should_show_in_start_menu(const char* name);
 // Called from the kernel main loop.
 void napp_update_ticks();
 
+// Decodes /startup.wav ahead of time (call after napp_init, while booting).
+void napp_prepare_startup_sound();
+
+// Plays the prepared startup chime asynchronously (no-op when missing).
+void napp_play_startup_sound();
+
 // Releases an application's resident image and window slots when its last
 // window is closed by the window manager.
 void napp_process_window_closed(uint32_t process_id);

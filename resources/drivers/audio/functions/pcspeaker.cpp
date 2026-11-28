@@ -11,7 +11,7 @@ void Audio::pc_speaker_on(uint32_t frequency)
     {
         return;
     }
-    
+
     uint32_t divisor = PIT_FREQ / frequency;
 
     // set channel 2 PIT

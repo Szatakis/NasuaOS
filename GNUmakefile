@@ -115,6 +115,8 @@ run-x86_64 run-x86_32: edk2-bins $(IMAGE_NAME).iso $(FS_NAME).img
 		-display sdl,gl=on \
 		-audiodev sdl,id=snd0 \
 		-machine pcspk-audiodev=snd0 \
+		-device intel-hda \
+		-device hda-duplex,audiodev=snd0 \
 		-serial stdio \
 		-device piix3-usb-uhci \
 		-device ich9-usb-ehci1 \
@@ -135,6 +137,8 @@ run-hdd-x86_64 run-hdd-x86_32: edk2-bins $(IMAGE_NAME).hdd $(FS_NAME).img
 		-display sdl,gl=on \
 		-audiodev sdl,id=snd0 \
 		-machine pcspk-audiodev=snd0 \
+		-device intel-hda \
+		-device hda-duplex,audiodev=snd0 \
 		-serial stdio \
 		-device piix3-usb-uhci \
 		-device ich9-usb-ehci1 \

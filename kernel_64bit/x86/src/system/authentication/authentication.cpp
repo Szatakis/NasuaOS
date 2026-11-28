@@ -162,7 +162,7 @@ namespace
     bool path_is_within(const char* path, const char* parent)
     {
         const size_t parent_length = strlen(parent);
-        return strncmp(path, parent, parent_length) == 0 &&
+        return strncmp(path, parent, parent_length) &&
             (path[parent_length] == '\0' || path[parent_length] == '/');
     }
 
@@ -2115,7 +2115,7 @@ bool auth_check_path_permission(const char* path, bool write)
             ++owner_length;
         }
         return owner_length == strlen(user_name) &&
-            strncmp(owner, user_name, owner_length) == 0;
+            strncmp(owner, user_name, owner_length);
     }
 
     if (write)

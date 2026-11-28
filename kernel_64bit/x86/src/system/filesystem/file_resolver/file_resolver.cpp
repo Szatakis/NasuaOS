@@ -39,6 +39,14 @@ void file_resolver_init()
     
     // Load tombstones from disk on initialization
     file_resolver_load_tombstones();
+
+    // Auto-mount the ClawFS overlay when the disk is already formatted
+    // (Storage.AutoMount defaults to true in the system configuration).
+    if (clawfs_exists())
+    {
+        clawfs_mounted = true;
+        Uart::puts("[File Resolver] ClawFS overlay auto-mounted.\n");
+    }
 }
 
 void file_resolver_mount(bool mount)
