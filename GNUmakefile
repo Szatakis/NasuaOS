@@ -38,7 +38,7 @@ QEMU_CPU_X86_64 ?= max
 # The ISO is always the x86_64 bootable image; other architecture kernels
 # are shipped inside it under /boot/kernel_32bit/<arch> and
 # /boot/kernel_64bit/<arch>.
-override IMAGE_NAME := NasuaOS-x86_64
+override IMAGE_NAME := NasuaOS
 override FS_NAME := clawfs_disk
 FS_DISK_SIZE ?= 4G
 
