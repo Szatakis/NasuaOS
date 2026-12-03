@@ -82,10 +82,6 @@ implemented; unchecked items are not complete.
 - [ ] Recovery mode
 
 ## Possible Future Additions
-
-These are suggestions for expanding the roadmap, not claims about existing
-implementation gaps.
-
 - [ ] Inter-process communication (IPC) for isolated applications
 - [ ] System monitor for running processes and resource usage
 - [ ] Filesystem check and repair tools
