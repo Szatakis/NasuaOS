@@ -1,66 +1,93 @@
-1. Kernel
-* [x]    Multitasking
-* [x]    Multithreading
-* [x]    Własny scheduler procesów
-* [x]    Dynamiczne zarządzanie pamięcią
-* [x]    Virtual Memory / Paging
-* [x]    User Mode / Kernel Mode (ring 0 kernel, ring 3 dla wybranych aplikacji)
-* [x]    Obsługa procesów i priorytetów
-* [x]    System przerwań
-* [x]    SMP – obsługa wielu rdzeni CPU
-* [x]    Kernel Logger
-* [x]    Kernel Panic Screen 
-* [x]    Safe Mode
-* [x]    System usług (Services)
-* [x]    BootManager
+# NasuaOS Roadmap
 
-2. GUI i pulpit
-* [x]    System powiadomień
-* [x]    Panel powiadomień w prawym dolnym rogu (otwierany kliknięciem w zegar): po prawej lista powiadomień, po lewej przyciski (np. głośność +/−/wycisz, tryb ciemny, ustawienia) — na razie mogą być wizualne z pustymi funkcjami
-* [ ]    Menu kontekstowe (prawy przycisk myszy): kopiuj, wklej, nowy folder/plik, rename, delete, właściwości — w File Explorerze, Terminalu i na pulpicie
-* [ ]    Systemowy schowek (clipboard): kopiuj/wklej w Terminalu i SuaEdit
-* [ ]    Kosz (Trash): usuwanie plików do kosza zamiast bezpośredniego kasowania, przywracanie i opróżnianie
-* [ ]    Pasek zadań / alt-tab: lista otwartych okien
-* [x]    Ikony pulpitu z `/home/<użytkownik>/desktop`, otwieranie plików w SuaEdit i folderów w File Explorer oraz menu kontekstowe: delete, new, rename, open, open with, properties
-3. Wbudowane aplikacje
-* [x]    Kalkulator w ring 3 przez ograniczone API GUI
-* [x]    Zdarzenia timerów GUI dla aplikacji ring 3
-* [x]    Snake w ring 3 przez ograniczone API GUI i timery
-* [x]    Wszystkie apklikacje do ring 3 brak mozliwosci utworzenia aplikacji bez ring 3
+This roadmap tracks features that are planned or incomplete. Checked items are
+implemented; unchecked items are not complete.
 
-5. Sterowniki i sprzęt
+## Kernel
 
-* [ ]    USB 1.0
-* [ ]    USB 1.1
-* [ ]    USB 2.0
-* [ ]    USB 3.0
-* [ ]    USB HID – klawiatury i myszy
-* [x]    Sterowniki audio
-* [x]    AC’97
-* [x]    Intel HDA
-* [x]    PCI / PCIe
-* [ ]    AHCI / SATA
-* [ ]    NVMe
-* [x]    Virtio GPU
-* [x]    Virtio Network
-* [ ]    Ethernet
-* [x]    DHCP
-* [x]    TCP/IP
-* [x]    DNS
-* [ ]    IPv4 / IPv6
+- [x] Multitasking
+- [x] Multithreading
+- [x] Custom process scheduler
+- [x] Dynamic memory management
+- [x] Virtual memory and paging
+- [x] User mode and kernel mode (ring 0 kernel, ring 3 for selected applications)
+- [x] Process and priority management
+- [x] Interrupt system
+- [x] SMP (support for multiple CPU cores)
+- [x] Kernel logger
+- [x] Kernel panic screen
+- [x] Safe mode
+- [x] Service system
+- [x] Boot manager
 
-8. Bezpieczeństwo
+## GUI and Desktop
 
-* [x]    System uprawnień
-* [x]    Izolacja procesów (oddzielne przestrzenie adresowe dla procesów ring 3)
-* [x]    Ochrona pamięci procesów (prawa stron user/kernel oraz NX)
-* [x]    System ringów x86_64: ring 0 dla kernela, ring 3 dla wybranych aplikacji; ringi 1–2 nieużywane
+- [x] Notification system
+- [x] Notification panel opened from the clock, with a notification list and
+  quick-setting buttons (some actions may still be visual placeholders)
+- [ ] Context menus in File Explorer, Terminal, and on the desktop: copy, paste,
+  create files and folders, rename, delete, and properties
+- [ ] System clipboard shared by Terminal and SuaEdit
+- [ ] Trash with restore and empty operations instead of immediate deletion
+- [ ] Taskbar and Alt+Tab window switching
+- [x] Desktop icons loaded from `/home/<user>/desktop`, with open, open with,
+  rename, delete, create, and properties actions
 
-10. Architektura i dodatkowe możliwości
+## Built-in Applications
 
-* [x]    Dodaj podczas kompilacji postemp np [1/120] czyli ktory z ilu krokow zrobiono np skompilowano 1 z 100 plikow
-* [x]    Wsparcie AArch64 i AArch32
-* [x]    Wsparcie RISC-V64 i RISC-V32
-* [ ]    Testy automatyczne
-* [ ]    System debugowania
-* [ ]    Recovery Mode
+- [x] Calculator running in ring 3 through the restricted GUI API
+- [x] GUI timer events for ring-3 applications
+- [x] Snake running in ring 3 through the restricted GUI API and timers
+- [x] Run applications in ring 3; prevent applications from bypassing ring-3
+  isolation
+
+## Drivers and Hardware
+
+- [ ] USB 1.0
+- [ ] USB 1.1
+- [ ] USB 2.0
+- [ ] USB 3.0
+- [ ] USB HID support for keyboards and mice
+- [x] Audio drivers
+- [x] AC'97
+- [x] Intel HDA
+- [x] PCI and PCIe
+- [ ] AHCI / SATA
+- [ ] NVMe
+- [x] Virtio GPU
+- [x] Virtio network
+- [ ] Ethernet drivers
+- [x] DHCP
+- [x] TCP/IP
+- [x] DNS
+- [ ] IPv4 and IPv6 support
+
+## Security
+
+- [x] Permission system
+- [x] Process isolation with separate address spaces for ring-3 processes
+- [x] Process memory protection with user/kernel page permissions and NX
+- [x] x86_64 privilege rings: ring 0 for the kernel and ring 3 for selected
+  applications; rings 1 and 2 are unused
+
+## Architecture and Development
+
+- [x] Build progress indicators (for example, `[1/120]`)
+- [x] AArch64 support
+- [ ] AArch32 support
+- [x] RISC-V 64-bit support 
+- [ ] RISC-V 32-bit support
+- [ ] Automated test coverage
+- [ ] System debugging tools
+- [ ] Recovery mode
+
+## Possible Future Additions
+
+These are suggestions for expanding the roadmap, not claims about existing
+implementation gaps.
+
+- [ ] Inter-process communication (IPC) for isolated applications
+- [ ] System monitor for running processes and resource usage
+- [ ] Filesystem check and repair tools
+- [ ] Graceful system shutdown and reboot
+- [ ] Persistent per-user settings and application configuration

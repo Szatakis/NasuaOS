@@ -117,17 +117,6 @@ static void uart_putc(char c)
 #endif
 }
 
-static int uart_getc(void)
-{
-#if UART_PL011
-    while (uart[6] & 0x10) { }
-    return uart[0] & 0xff;
-#else
-    while (!(uart[5] & 0x01)) { }
-    return uart[0];
-#endif
-}
-
 static int uart_getc_nb(void)
 {
 #if UART_PL011
