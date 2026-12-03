@@ -65,8 +65,18 @@ cd NasuaOS
 
 Build the project:
 
+Building NasuaOS
+
+To build the complete NasuaOS ISO image, run:
+
 ```bash
 make all
+```
+
+For a cleaner build output with synchronized target logs and less terminal noise, use:
+
+```bash
+make --output-sync=target --silent
 ```
 
 Run it:
