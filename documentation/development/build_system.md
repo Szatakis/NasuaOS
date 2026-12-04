@@ -40,11 +40,12 @@ architectures. Kernel sources live in `kernel_64bit/<arch>/` and
 | `make run`          | Run x86_64 image in QEMU (alias: `make run-x86_64`) |
 | `make run-x86_32`   | Run the same ISO; pick the 32-bit entry in Limine |
 | `make run-aarch64`  | Boot AArch64 through Limine and EDK2 in QEMU     |
-| `make run-aarch32`  | Boot the ARMv7 UART shell directly in QEMU       |
+| `make run-aarch32`  | Build AArch32 EDK2 firmware if needed, then boot ARMv7 through Limine |
+| `make run-aarch32-direct` | Boot the ARMv7 kernel directly for a kernel-only smoke test |
 | `make run-riscv64`  | Boot RISC-V64 through Limine and EDK2 in QEMU    |
-| `make run-riscv32`  | Boot the RISC-V32 UART shell directly in QEMU    |
-| `make run-loongarch64` | Boot the loongarch64 UART shell in QEMU       |
-| `make run-loongarch32` | Boot the loongarch32 UART shell in QEMU       |
+| `make run-riscv32`  | Boot RISC-V32 through Limine; requires `QEMU_RISCV32_FIRMWARE` |
+| `make run-riscv32-direct` | Boot the RISC-V32 kernel directly for a kernel-only smoke test |
+| `make aarch32-uefi-firmware` | Build the pinned EDK2 AArch32 QEMU firmware |
 | `make run-hdd`      | Build and run in QEMU (HDD mode)                 |
 | `make all-hdd`      | Build ISO and HDD images                         |
 | `make compress`     | Compress the ISO to `NasuaOS-x86_64.iso.xz` (xz) |
@@ -234,3 +235,10 @@ make run-bios         # QEMU with BIOS mode
 ```
 
 See [Testing](testing.md) for more details on the testing workflow.
+
+The first `make run-aarch32` invocation builds a QEMU UEFI firmware from
+EDK2 `edk2-stable202508`, the last EDK2 release that includes its ARM32
+platform. This requires `gcc-arm-none-eabi`, `acpica-tools`, `uuid-dev`,
+Git, Python 3, GCC/G++, and GNU Make. The downloaded source and generated
+firmware are kept in the ignored `edk2-bins/` directory. Set
+`QEMU_AARCH32_FIRMWARE` to use an existing firmware image instead.

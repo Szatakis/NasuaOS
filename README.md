@@ -21,7 +21,7 @@
 
 NasuaOS is an experimental operating system developed from the ground up, focused on learning, low-level programming, kernel development, and building a complete system independently.
 
-The project primarily targets **x86** architecture, with portability in mind. Experimental support is planned for **AArch** and **RISC-V**, although these targets remain untested.
+The project primarily targets **x86** architecture. AArch32, AArch64, RISC-V32, and RISC-V64 are experimental targets; the 32-bit Limine EFI loaders and kernels are build-checked by CI. Running `make run-aarch32` builds the matching QEMU UEFI firmware automatically on first use.
 
 The project includes its own kernel, memory manager, drivers, graphical user interface, shell, filesystem, and applications. Every component is designed specifically for NasuaOS without relying on existing operating system kernels.
 
@@ -43,8 +43,8 @@ The long-term goal is to create a modern, lightweight operating system capable o
 
 | Architecture | Support |
 |:---|:---|
-| **x86_64** | Primary target |
-| **AArch64** | Experimental |
+| **x86** | Primary target |
+| **AArch** | Experimental |
 | **RISC-V** | Experimental |
 
 ## Community & Links

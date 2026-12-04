@@ -2,7 +2,7 @@
 
 ## Boot Process Overview
 
-NasuaOS uses the **Limine** bootloader for the 64-bit kernel (UEFI and BIOS) and **Multiboot2** for the 32-bit kernel and boot utilities.
+NasuaOS uses **Limine** for its x86-64, ARM, and RISC-V kernels and **Multiboot2** for the x86 32-bit kernel and boot utilities.
 
 The boot configuration is generated from `.config/defaults.txt` by `config_generator/generate_conf.py`, producing `.config/limine.conf`.
 
@@ -25,8 +25,8 @@ architecture:
 | ├ riscv32           | Limine     | Simple UART shell (work in progress)               |
 | └ loongarch32       | Multiboot2 | Simple UART shell (work in progress)               |
 | Safe Mode 64-bit   | Limine     | x86-64 kernel with safe mode config                |
-| Safe Mode 32-bit   | Multiboot2 | x86-32 kernel with safe mode config                |
-| Boot Manager        | Multiboot2 | `boot_mgr_x86`/`boot_mgr_arm`/`boot_mgr_riscv` utilities for kernel selection            |
+| Safe Mode 32-bit   | Limine / Multiboot2 | x86-32, ARMv7, and RISC-V32 safe-mode entries |
+| Boot Manager        | Limine / Multiboot2 | `boot_mgr_x86`/`boot_mgr_arm`/`boot_mgr_riscv` utilities for kernel selection |
 | Recovery Tool       | Multiboot2 | `recovery_tool` for troubleshooting                |
 | ClawFS Explorer     | Multiboot2 | `clawfs_explorer` for browsing ClawFS              |
 | Hardware Detection  | Multiboot2 | `hdt` for viewing system info                      |
@@ -34,12 +34,15 @@ architecture:
 | Kernel Debugger     | Multiboot2 | `kdebug` for kernel inspection                     |
 
 AArch64 and RISC-V64 boot the ISO through Limine with their matching EDK2
-firmware. ARMv7 and RISC-V32 kernels are shipped on the same ISO under
-`/boot/kernel_32bit/` with Limine protocol entries, and every `BOOT*.EFI`
-loader present in `limine-binary` is copied into `/EFI/BOOT`. QEMU still
-loads those 32-bit kernels directly (`make run-aarch32` / `make run-riscv32`)
-because the bundled EDK2 set has no 32-bit ARM or RISC-V firmware yet.
-Use the QEMU `Serial` tab to type into each experimental shell.
+firmware. ARMv7 and RISC-V32 are also installed on the ISO with matching
+Limine EFI loaders and protocol entries. `make run-aarch32` builds the
+AArch32 QEMU UEFI firmware from the pinned EDK2 source release on first use;
+it requires `gcc-arm-none-eabi`, `acpica-tools`, `uuid-dev`, and standard
+build tools. An alternate image can be selected with
+`QEMU_AARCH32_FIRMWARE=/path/to/firmware.fd`. QEMU firmware for RISC-V32
+remains external and can be set with `QEMU_RISCV32_FIRMWARE`. The
+`run-aarch32-direct` and `run-riscv32-direct` targets remain available for
+kernel-only smoke testing without firmware.
 
 ## Boot Modules
 
@@ -67,6 +70,16 @@ If no boot config matches, the system boots normally with default settings.
 make run
 ```
 This builds and launches NasuaOS with the ISO as a CD-ROM, using the Limine bootloader.
+
+For AArch32, the first invocation builds its firmware automatically:
+
+```bash
+make run-aarch32
+```
+
+The firmware build needs Git, Python 3, GCC/G++, GNU Make, `gcc-arm-none-eabi`,
+`acpica-tools`, and `uuid-dev`. Use `QEMU_AARCH32_FIRMWARE=/path/to/arm32-uefi.fd`
+to provide a prebuilt firmware instead.
 
 ### HDD Mode
 ```bash

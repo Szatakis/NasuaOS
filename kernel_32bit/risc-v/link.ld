@@ -3,8 +3,8 @@ ENTRY(_start)
 
 PHDRS
 {
-    limine_requests PT_LOAD;
     text PT_LOAD;
+    limine_requests PT_LOAD;
     rodata PT_LOAD;
     data PT_LOAD;
 }

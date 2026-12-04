@@ -28,6 +28,10 @@ QEMU_AARCH64 ?= qemu-system-aarch64
 QEMU_ARM ?= qemu-system-arm
 QEMU_RISCV64 ?= qemu-system-riscv64
 QEMU_RISCV32 ?= qemu-system-riscv32
+QEMU_AARCH32_FIRMWARE ?= edk2-bins/aarch32/QEMU_EFI.fd
+QEMU_RISCV32_FIRMWARE ?=
+EDK2_JOBS ?= 2
+AARCH32_FIRMWARE := edk2-bins/aarch32/QEMU_EFI.fd
 
 # Default user QEMU flags.
 QEMU_X86_64 ?= qemu-system-x86_64
@@ -157,9 +161,9 @@ run-hdd-x86_64 run-hdd-x86_32: edk2-bins $(IMAGE_NAME).hdd $(FS_NAME).img
 		$(QEMU_NETDEV) \
 		$(QEMUFLAGS)
 
-# ARM and RISC-V boot the ISO through Limine. 64-bit targets use EDK2
-# firmware shipped in edk2-bins; 32-bit QEMU still loads the kernel ELF
-# directly because the current firmware set has no 32-bit ARM/RISC-V UEFI.
+# ARM and RISC-V boot the ISO through Limine. AArch32 firmware is built from
+# the last EDK2 release that supports ARM32; RISC-V32 firmware can be supplied
+# externally.
 
 # ARM
 .PHONY: run-aarch64
@@ -181,7 +185,38 @@ run-aarch64: edk2-bins $(IMAGE_NAME).iso
 		$(QEMUFLAGS)
 
 .PHONY: run-aarch32
-run-aarch32: kernel_32bit/arm/bin/kernel
+run-aarch32: $(IMAGE_NAME).iso
+	@test -r "$(QEMU_AARCH32_FIRMWARE)" || { \
+		echo "AArch32 UEFI firmware not found: $(QEMU_AARCH32_FIRMWARE)"; \
+		exit 2; \
+	}
+	$(QEMU_ARM) \
+		-M virt \
+		-cpu cortex-a15 \
+		-m 256 \
+		-bios "$(QEMU_AARCH32_FIRMWARE)" \
+		-cdrom $(IMAGE_NAME).iso \
+		-boot order=d \
+		-device ramfb \
+		-device virtio-keyboard-device \
+		-device qemu-xhci \
+		-device usb-kbd \
+		-display gtk,show-tabs=on \
+		-serial vc:80Cx24C \
+		$(QEMUFLAGS)
+
+.PHONY: aarch32-uefi-firmware
+aarch32-uefi-firmware: $(AARCH32_FIRMWARE)
+
+ifeq ($(QEMU_AARCH32_FIRMWARE),$(AARCH32_FIRMWARE))
+run-aarch32: $(AARCH32_FIRMWARE)
+endif
+
+$(AARCH32_FIRMWARE): tools/build-aarch32-uefi-firmware.sh
+	EDK2_JOBS=$(EDK2_JOBS) bash "$<"
+
+.PHONY: run-aarch32-direct
+run-aarch32-direct: kernel_32bit/arm/bin/kernel
 	$(QEMU_ARM) \
 		-M virt \
 		-cpu cortex-a15 \
@@ -214,7 +249,30 @@ run-riscv64: edk2-bins
 		$(QEMUFLAGS)
 
 .PHONY: run-riscv32
-run-riscv32: kernel_32bit/risc-v/bin/kernel
+run-riscv32: $(IMAGE_NAME).iso
+	@test -n "$(QEMU_RISCV32_FIRMWARE)" || { \
+		echo "Set QEMU_RISCV32_FIRMWARE to a RISC-V32 UEFI firmware image."; \
+		exit 2; \
+	}
+	@test -r "$(QEMU_RISCV32_FIRMWARE)" || { \
+		echo "RISC-V32 UEFI firmware not found: $(QEMU_RISCV32_FIRMWARE)"; \
+		exit 2; \
+	}
+	$(QEMU_RISCV32) \
+		-M virt \
+		-cpu rv32 \
+		-m 256 \
+		-bios "$(QEMU_RISCV32_FIRMWARE)" \
+		-cdrom $(IMAGE_NAME).iso \
+		-boot order=d \
+		-device ramfb \
+		-device virtio-keyboard-device \
+		-display gtk,show-tabs=on \
+		-serial vc:80Cx24C \
+		$(QEMUFLAGS)
+
+.PHONY: run-riscv32-direct
+run-riscv32-direct: kernel_32bit/risc-v/bin/kernel
 	$(QEMU_RISCV32) \
 		-M virt \
 		-cpu rv32 \

@@ -100,16 +100,20 @@ static volatile uint *uart = (volatile uint *)UART_BASE;
 #else
 static volatile unsigned char *uart = (volatile unsigned char *)UART_BASE;
 #endif
+static int uart_available;
 
 static void uart_init(void)
 {
 #if UART_PL011
     uart[12] = 0x301; /* UARTCR: UARTEN | TXE | RXE */
 #endif
+    uart_available = 1;
 }
 
 static void uart_putc(char c)
 {
+    if (!uart_available)
+        return;
 #if UART_PL011
     while (uart[6] & 0x20) { }
     uart[0] = (unsigned char)c;
@@ -121,6 +125,8 @@ static void uart_putc(char c)
 
 static int uart_getc_nb(void)
 {
+    if (!uart_available)
+        return -1;
 #if UART_PL011
     if (uart[6] & 0x10) return -1;
     return uart[0] & 0xff;
@@ -966,8 +972,11 @@ void kmain(uptr dtb)
     ull fb_size = 0;
     uint fb_w = 0, fb_h = 0, fb_stride = 0, fb_format = 0;
 
-    uart_init();
-    have_kbd = kbd_init();
+    int have_limine_fb = limine_fb_init();
+    if (!have_limine_fb) {
+        uart_init();
+        have_kbd = kbd_init();
+    }
 
     {
         static const char banner[] = "NasuaOS kernel boot\r\n";
@@ -975,11 +984,10 @@ void kmain(uptr dtb)
             uart_putc(*p);
     }
 
-    int have_limine_fb = limine_fb_init();
     int have_dtb = !have_limine_fb && dtb &&
         fdt_find_framebuffer(dtb, &fb_addr, &fb_size, &fb_w, &fb_h,
                              &fb_stride, &fb_format);
-    if (!have_dtb) {
+    if (!have_limine_fb && !have_dtb) {
         uptr scanned = fdt_scan_memory();
         if (scanned)
             have_dtb = fdt_find_framebuffer(scanned, &fb_addr, &fb_size,

@@ -22,10 +22,11 @@ make run-riscv64
 make run-riscv32
 ```
 
-The AArch64 and RISC-V64 targets boot the ISO through Limine using the matching
-EDK2 firmware from `edk2-bins`; select the matching entry in the Limine menu.
-The ARM32 and RISC-V32 targets boot directly because this workspace has no
-matching EDK2 firmware or Limine EFI loader for those 32-bit architectures.
+All four targets boot the ISO through Limine. AArch64 and RISC-V64 use the
+matching EDK2 firmware from `edk2-bins`. For ARM32 and RISC-V32, supply a
+matching UEFI firmware image through `QEMU_AARCH32_FIRMWARE` or
+`QEMU_RISCV32_FIRMWARE`. The `run-aarch32-direct` and `run-riscv32-direct`
+targets boot only the kernels and do not test Limine.
 
 All four targets provide a QEMU GTK serial-console tab for shell input. Select
 the `Serial` tab in the QEMU window; input is handled there rather than in the

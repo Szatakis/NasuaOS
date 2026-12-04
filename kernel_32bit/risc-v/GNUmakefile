@@ -31,7 +31,7 @@ obj/%.o: src/%.S
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OUTPUT): $(OBJS)
+$(OUTPUT): $(OBJS) link.ld
 	@mkdir -p bin
 	$(LD) $(LDFLAGS) $(OBJS) -o $@
 
