@@ -40,12 +40,13 @@ architectures. Kernel sources live in `kernel_64bit/<arch>/` and
 | `make run-x86_64`   | Run the multi-architecture ISO in x86-64 QEMU |
 | `make run-x86_32`   | Run the same ISO; pick the 32-bit entry in Limine |
 | `make run-aarch64`  | Boot AArch64 through Limine and EDK2 in QEMU     |
-| `make run-aarch32`  | Build AArch32 EDK2 firmware if needed, then boot ARMv7 through Limine |
+| `make run-aarch32`  | Download AArch32 EDK2 firmware, then boot ARMv7 through Limine |
 | `make run-aarch32-direct` | Boot the ARMv7 kernel directly for a kernel-only smoke test |
 | `make run-riscv64`  | Boot RISC-V64 through Limine and EDK2 in QEMU    |
-| `make run-riscv32`  | Boot RISC-V32 through Limine and S-mode U-Boot |
+| `make run-riscv32`  | Download S-mode U-Boot and boot RISC-V32 through Limine |
 | `make run-riscv32-direct` | Boot the RISC-V32 kernel directly for a kernel-only smoke test |
 | `make aarch32-uefi-firmware` | Build the pinned EDK2 AArch32 QEMU firmware |
+| `make riscv32-uefi-firmware` | Build the pinned RISC-V32 U-Boot firmware |
 | `make run-hdd`      | Build and run in QEMU (HDD mode)                 |
 | `make all-hdd`      | Build ISO and HDD images                         |
 | `make compress`     | Compress the ISO to `NasuaOS-x86_64.iso.xz` (xz) |
@@ -239,9 +240,7 @@ rejected.
 
 See [Testing](testing.md) for more details on the testing workflow.
 
-The first `make run-aarch32` invocation builds a QEMU UEFI firmware from
-EDK2 `edk2-stable202508`, the last EDK2 release that includes its ARM32
-platform. This requires `gcc-arm-none-eabi`, `acpica-tools`, `uuid-dev`,
-Git, Python 3, GCC/G++, and GNU Make. The downloaded source and generated
-firmware are kept in the ignored `edk2-bins/` directory. Set
-`QEMU_AARCH32_FIRMWARE` to use an existing firmware image instead.
+The `run-aarch32` and `run-riscv32` targets download prebuilt firmware from
+NasuaOS-Bootloader into the ignored `edk2-bins/` directory. The explicit
+`make aarch32-uefi-firmware` and `make riscv32-uefi-firmware` targets rebuild
+those images from their pinned EDK2 and U-Boot sources.

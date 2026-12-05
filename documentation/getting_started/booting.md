@@ -36,11 +36,11 @@ architecture:
 AArch64, RISC-V64, AArch32, and RISC-V32 kernels are all included in the same
 ISO with their matching Limine entries. Use an architecture-specific run
 target; bare `make run` intentionally exits with an instruction to choose one.
-`make run-aarch32` builds the pinned AArch32 QEMU UEFI firmware on first use.
-`make run-riscv32` builds pinned S-mode U-Boot firmware on first use and boots
-it under QEMU's bundled OpenSBI firmware before loading Limine from the ISO
-contents. The standard build-instructions package list includes the required
-firmware build dependencies. Alternate firmware can be selected with
+`make run-aarch32` and `make run-riscv32` download prebuilt QEMU firmware from
+NasuaOS-Bootloader. RISC-V32 runs S-mode U-Boot under QEMU's bundled OpenSBI
+before loading Limine from the ISO contents. To rebuild firmware from source,
+use `make aarch32-uefi-firmware` or `make riscv32-uefi-firmware`. Alternate
+firmware can be selected with
 `QEMU_AARCH32_FIRMWARE=/path/to/firmware.fd` or
 `QEMU_RISCV32_FIRMWARE=/path/to/u-boot.bin`.
 The `run-aarch32-direct` and `run-riscv32-direct` targets remain available for
@@ -75,15 +75,16 @@ This builds and launches the all-architecture NasuaOS ISO with the selected
 architecture through Limine. Choose `make run-aarch32` or `make run-riscv32`
 to start those 32-bit ports.
 
-For AArch32, the first invocation builds its firmware automatically:
+For AArch32, the run target downloads its prebuilt firmware automatically:
 
 ```bash
 make run-aarch32
 ```
 
-The firmware build needs Git, Python 3, GCC/G++, GNU Make, `gcc-arm-none-eabi`,
-`acpica-tools`, and `uuid-dev`. Use `QEMU_AARCH32_FIRMWARE=/path/to/arm32-uefi.fd`
-to provide a prebuilt firmware instead.
+To rebuild the firmware from source, use `make aarch32-uefi-firmware`; this
+requires Git, Python 3, GCC/G++, GNU Make, `gcc-arm-none-eabi`,
+`acpica-tools`, and `uuid-dev`. Use
+`QEMU_AARCH32_FIRMWARE=/path/to/arm32-uefi.fd` to select another image.
 
 For RISC-V32, run:
 
@@ -91,8 +92,9 @@ For RISC-V32, run:
 make run-riscv32
 ```
 
-S-mode U-Boot is built from a pinned source revision on first use, and QEMU's
-bundled OpenSBI provides the M-mode firmware.
+The run target downloads the pinned S-mode U-Boot image, and QEMU's bundled
+OpenSBI provides the M-mode firmware. To rebuild U-Boot from source, use
+`make riscv32-uefi-firmware`.
 
 ### HDD Mode
 ```bash

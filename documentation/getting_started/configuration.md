@@ -28,7 +28,7 @@ Animations=true
 
 [Boot]
 Timeout=5
-DefaultEntry=NasuaOS 64-bit
+DefaultEntry=1
 Verbose=true
 HelpHidden=true
 
@@ -48,6 +48,10 @@ ShowFPS=false
 DefaultFilesystem=CLAWFS
 AutoMount=true
 ```
+
+`DefaultEntry` is a 1-based menu-entry index. `1` selects the first entry
+available for the current architecture, so the default works on x86, ARM64,
+and RISC-V64 as well as other supported targets.
 
 ### boot_config.txt
 

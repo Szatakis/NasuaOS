@@ -24,8 +24,8 @@ make run-riscv32
 
 All targets use the same ISO, which contains every architecture's kernel and
 Limine entry. AArch64 and RISC-V64 use EDK2 firmware from `edk2-bins`;
-AArch32 builds its pinned EDK2 firmware automatically, and RISC-V32 builds
-pinned S-mode U-Boot firmware and uses QEMU's bundled OpenSBI. The
+AArch32 and RISC-V32 download prebuilt firmware from NasuaOS-Bootloader.
+RISC-V32 uses S-mode U-Boot and QEMU's bundled OpenSBI. The
 `run-aarch32-direct` and `run-riscv32-direct` targets boot only the kernels
 and do not test Limine. Bare `make run` is intentionally rejected; always
 select an explicit architecture target.

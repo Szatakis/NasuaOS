@@ -11,7 +11,7 @@ Animations=true
 
 [Boot]
 Timeout=5
-DefaultEntry=NasuaOS
+DefaultEntry=1
 Verbose=true
 HelpHidden=true
 

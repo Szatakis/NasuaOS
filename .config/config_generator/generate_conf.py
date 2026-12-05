@@ -62,7 +62,7 @@ def main():
 
     resolution = get(config, "Graphics", "Resolution", "1280x720")
     timeout = get(config, "Boot", "Timeout", "5")
-    default_entry = get(config, "Boot", "DefaultEntry", "NasuaOS 64-bit")
+    default_entry = get(config, "Boot", "DefaultEntry", "1")
     verbose = bool_to_limine(get(config, "Boot", "Verbose", "true"))
     wallpaper = get(config, "Desktop", "Wallpaper", "/system/assets/images/background.png")
     help_hidden = bool_to_limine(get(config, "Boot", "HelpHidden", "true"))

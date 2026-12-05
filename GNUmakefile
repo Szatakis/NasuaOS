@@ -3,7 +3,9 @@
 # Nuke built-in rules.
 .SUFFIXES:
 
-BOOTLOADER_REPO=https://raw.githubusercontent.com/Szatakis/NasuaOS-Bootloader/main
+BOOTLOADER_REPO ?= https://raw.githubusercontent.com/Szatakis/NasuaOS-Bootloader/main
+BOOTLOADER_CHECKOUT ?= ../NasuaOS-Bootloader
+LIMINE_ARCHIVE := $(BOOTLOADER_CHECKOUT)/limine-binary.tar.gz
 
 LIMINE_TEMPLATE := .config/config_generator/limine.conf.template
 DEFAULTS_CONFIG := .config/defaults.txt
@@ -31,6 +33,7 @@ QEMU_AARCH64 ?= qemu-system-aarch64
 QEMU_ARM ?= qemu-system-arm
 QEMU_RISCV64 ?= qemu-system-riscv64
 QEMU_RISCV32 ?= qemu-system-riscv32
+QEMU_SERIAL_RISCV32 ?= vc:80Cx24C
 QEMU_AARCH32_FIRMWARE ?= edk2-bins/aarch32/QEMU_EFI.fd
 QEMU_RISCV32_FIRMWARE ?= edk2-bins/riscv32/u-boot.bin
 EDK2_JOBS ?= 2
@@ -174,7 +177,8 @@ run-hdd-x86_64 run-hdd-x86_32: edk2-bins $(IMAGE_NAME).hdd $(FS_NAME).img
 
 # ARM
 .PHONY: run-aarch64
-run-aarch64: edk2-bins $(IMAGE_NAME).iso
+run-aarch64: edk2-bins
+	$(MAKE) $(IMAGE_NAME).iso UEFI_STARTUP_NSH=.config/uefi_startup_aarch64.nsh
 	$(QEMU_AARCH64) \
 		-M virt \
 		-cpu cortex-a72 \
@@ -218,7 +222,7 @@ run-aarch32:
 aarch32-uefi-firmware: $(AARCH32_FIRMWARE)
 
 ifeq ($(QEMU_AARCH32_FIRMWARE),$(AARCH32_FIRMWARE))
-run-aarch32: $(AARCH32_FIRMWARE)
+run-aarch32: edk2-bins
 endif
 
 $(AARCH32_FIRMWARE): tools/build-aarch32-uefi-firmware.sh
@@ -276,12 +280,12 @@ run-riscv32:
 		-device qemu-xhci \
 		-device usb-kbd \
 		-display gtk,show-tabs=on \
-		-serial vc:80Cx24C \
+		-serial $(QEMU_SERIAL_RISCV32) \
 		$(QEMUFLAGS) \
 		-m 256
 
 ifeq ($(QEMU_RISCV32_FIRMWARE),$(RISCV32_FIRMWARE))
-run-riscv32: $(RISCV32_FIRMWARE)
+run-riscv32: edk2-bins
 endif
 
 .PHONY: riscv32-uefi-firmware
@@ -332,12 +336,35 @@ $(FS_NAME).img:
 		truncate -s $(FS_DISK_SIZE) "$@"; \
 	fi
 
+.PHONY: edk2-bins
 edk2-bins:
-	curl -fsSL $(BOOTLOADER_REPO)/edk2-bins.tar.gz | tar -xz
+	@if [ -r "$(BOOTLOADER_CHECKOUT)/edk2-bins.tar.gz" ]; then \
+		tar -xzf "$(BOOTLOADER_CHECKOUT)/edk2-bins.tar.gz"; \
+	else \
+		curl -fsSL "$(BOOTLOADER_REPO)/edk2-bins.tar.gz" | tar -xz; \
+	fi
+	@test -s edk2-bins/aarch32/QEMU_EFI.fd || { \
+		echo "Bootloader firmware archive is missing the AArch32 EDK2 image."; \
+		exit 1; \
+	}
+	@test -s edk2-bins/riscv32/u-boot.bin || { \
+		echo "Bootloader firmware archive is missing the RISC-V32 U-Boot image."; \
+		exit 1; \
+	}
 
-limine-binary/limine:
+ifneq ($(wildcard $(LIMINE_ARCHIVE)),)
+limine-binary/.archive-source: $(LIMINE_ARCHIVE)
 	rm -rf limine-binary
-	curl -fsSL $(BOOTLOADER_REPO)/limine-binary.tar.gz | tar -xz
+	tar -xzf "$<"
+	touch $@
+else
+limine-binary/.archive-source:
+	rm -rf limine-binary
+	curl -fsSL "$(BOOTLOADER_REPO)/limine-binary.tar.gz" | tar -xz
+	touch $@
+endif
+
+limine-binary/limine: limine-binary/.archive-source
 	$(MAKE) -C limine-binary \
 		CC="$(HOST_CC)" \
 		CFLAGS="$(HOST_CFLAGS)" \
@@ -415,8 +442,8 @@ $(IMAGE_NAME).iso: $(if $(REBUILD_ISO),FORCE_ISO_REBUILD) limine-binary/limine k
 	cp -v .config/defaults.txt iso_root/config
 	cp -v limine-binary/limine-bios.sys limine-binary/limine-bios-cd.bin limine-binary/limine-uefi-cd.bin iso_root/boot/limine/
 	mcopy -i iso_root/boot/limine/limine-uefi-cd.bin $(UEFI_STARTUP_NSH) ::/startup.nsh
-	@for efi in limine-binary/BOOT*.EFI; do \
-		cp -v $$efi iso_root/EFI/BOOT/; \
+	@set -e; for efi in limine-binary/BOOT*.EFI; do \
+		cp -v "$$efi" iso_root/EFI/BOOT/; \
 	done
 	cp -v $(UEFI_STARTUP_NSH) iso_root/startup.nsh
 	xorriso -as mkisofs -R -r -J -b boot/limine/limine-bios-cd.bin \

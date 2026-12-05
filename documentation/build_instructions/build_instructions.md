@@ -67,9 +67,12 @@ sudo apt install git curl make gcc g++ cmake xorriso clang lld nasm mtools \
     binutils-riscv64-linux-gnu libgnutls28-dev libssl-dev
 ```
 
-This single package set includes the build and emulator dependencies for the
+This package set includes the build and emulator dependencies for the
 standard multi-architecture ISO and the AArch32/RISC-V32 Limine run targets.
-The firmware builders fetch their pinned source revisions on first use.
+The run targets download prebuilt QEMU firmware from NasuaOS-Bootloader.
+Rebuilding that firmware from source is optional; use
+`make aarch32-uefi-firmware` or `make riscv32-uefi-firmware` and install the
+corresponding cross-compilers and firmware build dependencies.
 
 Clone the repository:
 

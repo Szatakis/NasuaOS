@@ -43,7 +43,7 @@ PY
 grep -Fq 'path: boot():/boot/kernel_32bit/arm/kernel' "$root/.config/limine.conf"
 grep -Fq 'path: boot():/boot/kernel_32bit/risc-v/kernel' "$root/.config/limine.conf"
 
-for efi in BOOTARM.EFI BOOTRISCV32.EFI; do
+for efi in BOOTIA32.EFI BOOTX64.EFI BOOTAA64.EFI BOOTARM.EFI BOOTRISCV64.EFI BOOTRISCV32.EFI; do
     test -f "$root/iso_root/EFI/BOOT/$efi"
     xorriso -osirrox on -indev "$iso" \
         -extract "/EFI/BOOT/$efi" "$tmp_dir/$efi" >/dev/null 2>&1
@@ -53,6 +53,10 @@ for efi in BOOTARM.EFI BOOTRISCV32.EFI; do
     cmp "$root/iso_root/EFI/BOOT/$efi" "$tmp_dir/embedded-$efi"
 done
 
+file "$tmp_dir/BOOTIA32.EFI" | grep -Eq 'PE32 executable.*Intel i386'
+file "$tmp_dir/BOOTX64.EFI" | grep -Eq 'PE32\+ executable.*x86-64'
+file "$tmp_dir/BOOTAA64.EFI" | grep -Eq 'PE32\+ executable.*ARM64'
 file "$tmp_dir/BOOTARM.EFI" | grep -Eq 'PE32 executable.*ARM'
+file "$tmp_dir/BOOTRISCV64.EFI" | grep -Eq 'PE32\+ executable.*RISC-V 64-bit'
 file "$tmp_dir/BOOTRISCV32.EFI" | grep -Eq 'PE32 executable.*RISC-V 32-bit'
-printf 'AArch32 and RISC-V32 kernels and Limine EFI loaders are present in %s\n' "$iso"
+printf 'All six EFI loaders and 32-bit kernels are present in %s\n' "$iso"
