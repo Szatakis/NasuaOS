@@ -67,6 +67,36 @@ verbose: {VERBOSE}
     resolution: {RESOLUTION}
     comment: Universal boot manager for 64-bit RISC-V
 
+/Boot Kernel
+    protocol: limine
+    if_arch: aarch32
+    path: boot():/boot/utils/boot_mgr_arm32
+    module_path: boot():/boot/kernel_32bit/arm/kernel
+    module_string: kernel_32bit
+    module_path: boot():/system/rootfs.img
+    module_string: rootfs.img
+    module_path: boot():/config/boot_config.txt
+    module_string: boot_config.txt
+    module_path: boot():/config/defaults.txt
+    module_string: defaults.txt
+    resolution: {RESOLUTION}
+    comment: Universal boot manager for 32-bit ARM
+
+/Boot Kernel
+    protocol: limine
+    if_arch: riscv32
+    path: boot():/boot/utils/boot_mgr_riscv32
+    module_path: boot():/boot/kernel_32bit/risc-v/kernel
+    module_string: kernel_32bit
+    module_path: boot():/system/rootfs.img
+    module_string: rootfs.img
+    module_path: boot():/config/boot_config.txt
+    module_string: boot_config.txt
+    module_path: boot():/config/defaults.txt
+    module_string: defaults.txt
+    resolution: {RESOLUTION}
+    comment: Universal boot manager for 32-bit RISC-V
+
 # Kernel 32-bit architectures
 /Kernel 32-bit
 
@@ -81,21 +111,31 @@ verbose: {VERBOSE}
 
     //aarch32
         protocol: limine
-        path: boot():/boot/kernel_32bit/arm/kernel
+        path: boot():/boot/utils/boot_mgr_arm32
+        module_path: boot():/boot/kernel_32bit/arm/kernel
+        module_string: kernel_32bit
         module_path: boot():/system/rootfs.img
+        module_string: rootfs.img
         module_path: boot():/config/boot_config.txt
+        module_string: boot_config.txt
         module_path: boot():/config/defaults.txt
+        module_string: defaults.txt
         resolution: {RESOLUTION}
-        comment: Basic console-only environment
+        comment: 32-bit ARM boot manager
 
     //riscv32
         protocol: limine
-        path: boot():/boot/kernel_32bit/risc-v/kernel
+        path: boot():/boot/utils/boot_mgr_riscv32
+        module_path: boot():/boot/kernel_32bit/risc-v/kernel
+        module_string: kernel_32bit
         module_path: boot():/system/rootfs.img
+        module_string: rootfs.img
         module_path: boot():/config/boot_config.txt
+        module_string: boot_config.txt
         module_path: boot():/config/defaults.txt
+        module_string: defaults.txt
         resolution: {RESOLUTION}
-        comment: Basic console-only environment
+        comment: 32-bit RISC-V boot manager
 
 # Kernel 64-bit architectures
 /Kernel 64-bit
@@ -143,21 +183,33 @@ verbose: {VERBOSE}
 
             ////aarch32
                 protocol: limine
-                path: boot():/boot/kernel_32bit/arm/kernel
+                path: boot():/boot/utils/boot_mgr_arm32
+                module_path: boot():/boot/kernel_32bit/arm/kernel
+                module_string: kernel_32bit
                 module_path: boot():/system/rootfs.img
+                module_string: rootfs.img
                 module_path: boot():/config/boot_config.txt
+                module_string: boot_config.txt
                 module_path: boot():/config/boot_config_sf.txt
+                module_string: boot_config_sf.txt
                 module_path: boot():/config/defaults.txt
+                module_string: defaults.txt
                 resolution: {RESOLUTION}
                 comment: Start NasuaOS 32-bit ARM in safe mode
 
             ////riscv32
                 protocol: limine
-                path: boot():/boot/kernel_32bit/risc-v/kernel
+                path: boot():/boot/utils/boot_mgr_riscv32
+                module_path: boot():/boot/kernel_32bit/risc-v/kernel
+                module_string: kernel_32bit
                 module_path: boot():/system/rootfs.img
+                module_string: rootfs.img
                 module_path: boot():/config/boot_config.txt
+                module_string: boot_config.txt
                 module_path: boot():/config/boot_config_sf.txt
+                module_string: boot_config_sf.txt
                 module_path: boot():/config/defaults.txt
+                module_string: defaults.txt
                 resolution: {RESOLUTION}
                 comment: Start NasuaOS 32-bit RISC-V in safe mode
 
@@ -239,6 +291,36 @@ verbose: {VERBOSE}
             module_string: defaults.txt
             resolution: {RESOLUTION}
             comment: Universal boot manager for 64-bit RISC-V
+
+        ///Boot Manager
+            protocol: limine
+            if_arch: aarch32
+            path: boot():/boot/utils/boot_mgr_arm32
+            module_path: boot():/boot/kernel_32bit/arm/kernel
+            module_string: kernel_32bit
+            module_path: boot():/system/rootfs.img
+            module_string: rootfs.img
+            module_path: boot():/config/boot_config.txt
+            module_string: boot_config.txt
+            module_path: boot():/config/defaults.txt
+            module_string: defaults.txt
+            resolution: {RESOLUTION}
+            comment: Universal boot manager for 32-bit ARM
+
+        ///Boot Manager
+            protocol: limine
+            if_arch: riscv32
+            path: boot():/boot/utils/boot_mgr_riscv32
+            module_path: boot():/boot/kernel_32bit/risc-v/kernel
+            module_string: kernel_32bit
+            module_path: boot():/system/rootfs.img
+            module_string: rootfs.img
+            module_path: boot():/config/boot_config.txt
+            module_string: boot_config.txt
+            module_path: boot():/config/defaults.txt
+            module_string: defaults.txt
+            resolution: {RESOLUTION}
+            comment: Universal boot manager for 32-bit RISC-V
 
         /// Boot Installer
             protocol: multiboot2

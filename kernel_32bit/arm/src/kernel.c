@@ -972,9 +972,9 @@ void kmain(uptr dtb)
     ull fb_size = 0;
     uint fb_w = 0, fb_h = 0, fb_stride = 0, fb_format = 0;
 
+    uart_init();
     int have_limine_fb = limine_fb_init();
     if (!have_limine_fb) {
-        uart_init();
         have_kbd = kbd_init();
     }
 

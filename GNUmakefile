@@ -11,9 +11,6 @@ LIMINE_TEMPLATE := .config/config_generator/limine.conf.template
 DEFAULTS_CONFIG := .config/defaults.txt
 LIMINE_GENERATOR := .config/config_generator/generate_conf.py
 GENERATED_LIMINE := .config/limine.conf
-AARCH32_LIMINE_CONFIG := .config/limine-aarch32.conf
-RISCV32_LIMINE_CONFIG := .config/limine-riscv32.conf
-LIMINE_CONFIG ?= $(GENERATED_LIMINE)
 
 # UEFI shell fallback script baked into the ISO.  EDK2 only reaches it on
 # targets where the El Torito image is not bootable (e.g. RISC-V), and a
@@ -33,7 +30,10 @@ QEMU_AARCH64 ?= qemu-system-aarch64
 QEMU_ARM ?= qemu-system-arm
 QEMU_RISCV64 ?= qemu-system-riscv64
 QEMU_RISCV32 ?= qemu-system-riscv32
+QEMU_SERIAL_AARCH64 ?= vc:80Cx24C
+QEMU_SERIAL_RISCV64 ?= vc:80Cx24C
 QEMU_SERIAL_RISCV32 ?= vc:80Cx24C
+QEMU_SERIAL_AARCH32 ?= vc:80Cx24C
 QEMU_AARCH32_FIRMWARE ?= edk2-bins/aarch32/QEMU_EFI.fd
 QEMU_RISCV32_FIRMWARE ?= edk2-bins/riscv32/u-boot.bin
 EDK2_JOBS ?= 2
@@ -192,7 +192,7 @@ run-aarch64: edk2-bins
 		-device qemu-xhci \
 		-device usb-kbd \
 		-display gtk,show-tabs=on \
-		-serial vc:80Cx24C \
+		-serial $(QEMU_SERIAL_AARCH64) \
 		$(QEMUFLAGS)
 
 .PHONY: run-aarch32
@@ -202,7 +202,7 @@ run-aarch32:
 		exit 2; \
 	}
 	$(MAKE) $(IMAGE_NAME).iso UEFI_STARTUP_NSH=.config/uefi_startup_aarch32.nsh \
-		LIMINE_CONFIG=$(AARCH32_LIMINE_CONFIG) REBUILD_ISO=1
+		REBUILD_ISO=1
 	$(QEMU_ARM) \
 		-M virt \
 		-cpu cortex-a15 \
@@ -214,7 +214,7 @@ run-aarch32:
 		-device qemu-xhci \
 		-device usb-kbd \
 		-display gtk,show-tabs=on \
-		-serial vc:80Cx24C \
+		-serial $(QEMU_SERIAL_AARCH32) \
 		$(QEMUFLAGS) \
 		-m 256
 
@@ -258,7 +258,7 @@ run-riscv64: edk2-bins
 		-device usb-kbd \
 		-device usb-mouse \
 		-display gtk,show-tabs=on \
-		-serial vc:80Cx24C \
+		-serial $(QEMU_SERIAL_RISCV64) \
 		$(QEMUFLAGS)
 
 .PHONY: run-riscv32
@@ -268,7 +268,7 @@ run-riscv32:
 		exit 2; \
 	}
 	$(MAKE) $(IMAGE_NAME).iso UEFI_STARTUP_NSH=.config/uefi_startup_riscv32.nsh \
-		LIMINE_CONFIG=$(RISCV32_LIMINE_CONFIG) REBUILD_ISO=1
+		REBUILD_ISO=1
 	$(QEMU_RISCV32) \
 		-M virt \
 		-cpu rv32 \
@@ -386,13 +386,7 @@ fs_sys:
 .PHONY: FORCE_ISO_REBUILD
 FORCE_ISO_REBUILD:
 
-$(AARCH32_LIMINE_CONFIG): $(GENERATED_LIMINE)
-	sed 's|^default_entry:.*|default_entry: Kernel 32-bit/aarch32|' $< > $@
-
-$(RISCV32_LIMINE_CONFIG): $(GENERATED_LIMINE)
-	sed 's|^default_entry:.*|default_entry: Kernel 32-bit/riscv32|' $< > $@
-
-$(IMAGE_NAME).iso: $(if $(REBUILD_ISO),FORCE_ISO_REBUILD) limine-binary/limine kernels utilities fs_sys $(LIMINE_CONFIG)
+$(IMAGE_NAME).iso: $(if $(REBUILD_ISO),FORCE_ISO_REBUILD) limine-binary/limine kernels utilities fs_sys $(GENERATED_LIMINE)
 	rm -rf iso_root
 
 	mkdir -p iso_root/EFI/
@@ -424,6 +418,8 @@ $(IMAGE_NAME).iso: $(if $(REBUILD_ISO),FORCE_ISO_REBUILD) limine-binary/limine k
 	cp -v utilities/boot_options/boot_mgr_x86/bin-x86_32/boot_mgr iso_root/boot/utils/boot_mgr_x86
 	cp -v utilities/boot_options/boot_mgr_arm/bin-aarch64/boot_mgr iso_root/boot/utils/boot_mgr_arm
 	cp -v utilities/boot_options/boot_mgr_riscv/bin-riscv64/boot_mgr iso_root/boot/utils/boot_mgr_riscv
+	cp -v utilities/boot_options/boot_mgr_32/bin-aarch32/boot_mgr iso_root/boot/utils/boot_mgr_arm32
+	cp -v utilities/boot_options/boot_mgr_32/bin-riscv32/boot_mgr iso_root/boot/utils/boot_mgr_riscv32
 	cp -v utilities/boot_options/clawfs_explorer/bin-x86_32/clawfs_explorer iso_root/boot/utils
 	cp -v utilities/boot_options/hd_test/bin-x86_32/hdtest iso_root/boot/utils
 	cp -v utilities/boot_options/hdt/bin-x86_32/hdt iso_root/boot/utils
@@ -432,7 +428,7 @@ $(IMAGE_NAME).iso: $(if $(REBUILD_ISO),FORCE_ISO_REBUILD) limine-binary/limine k
 	cp -v utilities/boot_options/installer/bin-x86_32/installer iso_root/boot/utils
 
 	cp -v utilities/rootfs/rootfs.img iso_root/system
-	cp -v $(LIMINE_CONFIG) iso_root/boot/limine/limine.conf
+	cp -v $(GENERATED_LIMINE) iso_root/boot/limine/limine.conf
 	cp -v documentation/images/background.png iso_root/system/assets/images/
 	cp -v documentation/images/background_dark.png iso_root/system/assets/images/
 
@@ -480,6 +476,8 @@ $(IMAGE_NAME).hdd: limine-binary/limine kernels utilities fs_sys $(GENERATED_LIM
 	mcopy -i $(IMAGE_NAME).hdd@@1M .config/defaults.txt ::/config
 
 	mcopy -i $(IMAGE_NAME).hdd@@1M utilities/boot_options/boot_mgr_x86/bin-x86_32/boot_mgr ::/boot/utils/boot_mgr_x86
+	mcopy -i $(IMAGE_NAME).hdd@@1M utilities/boot_options/boot_mgr_32/bin-aarch32/boot_mgr ::/boot/utils/boot_mgr_arm32
+	mcopy -i $(IMAGE_NAME).hdd@@1M utilities/boot_options/boot_mgr_32/bin-riscv32/boot_mgr ::/boot/utils/boot_mgr_riscv32
 	mcopy -i $(IMAGE_NAME).hdd@@1M utilities/boot_options/clawfs_explorer/bin-x86_32/clawfs_explorer ::/boot/utils
 	mcopy -i $(IMAGE_NAME).hdd@@1M utilities/boot_options/hd_test/bin-x86_32/hdtest ::/boot/utils
 	mcopy -i $(IMAGE_NAME).hdd@@1M utilities/boot_options/hdt/bin-x86_32/hdt ::/boot/utils
