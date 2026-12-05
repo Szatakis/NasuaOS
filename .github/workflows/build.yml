@@ -1,4 +1,4 @@
-name: Build NasuaOS
+name: NasuaOS Build
 
 on:
   push:
@@ -13,6 +13,9 @@ on:
       - "GNUmakefile"
       - ".github/workflows/**"
   workflow_dispatch:
+  repository_dispatch:
+    types:
+      - bootloader-updated
 
 permissions:
   contents: write
@@ -20,10 +23,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      BOOTLOADER_CHECKOUT: NasuaOS-Bootloader
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Checkout bootloader binaries
+        uses: actions/checkout@v4
+        with:
+          repository: Szatakis/NasuaOS-Bootloader
+          ref: ${{ github.event.client_payload.bootloader_sha || 'main' }}
+          path: NasuaOS-Bootloader
 
       - name: Install dependencies
         run: |
@@ -38,7 +50,8 @@ jobs:
             lld \
             nasm \
             mtools \
-            xz-utils
+            xz-utils \
+            gdisk
 
       - name: Build ISO
         run: make all

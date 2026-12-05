@@ -813,7 +813,7 @@ static int fw_cfg_dma(uint control, uint len, void *buf)
     volatile struct fw_dma_access d;
     d.control = bswap32(control);
     d.length = bswap32(len);
-    d.address = bswap64((ull)buf);
+    d.address = bswap64(kvirt2phys((uptr)buf));
     {
         /* The DMA address register is a 64-bit big-endian value. It is
          * written as two 32-bit words, most-significant half first
@@ -821,7 +821,7 @@ static int fw_cfg_dma(uint control, uint len, void *buf)
          * triggers the transfer. bswap64() makes the low word the
          * big-endian high half and vice versa. */
         volatile uint *r = (volatile uint *)FW_CFG_DMA_REG;
-        ull a = bswap64((ull)&d);
+        ull a = bswap64(kvirt2phys((uptr)&d));
         r[0] = (uint)a;
         r[1] = (uint)(a >> 32);
     }

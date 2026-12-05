@@ -14,7 +14,7 @@ Thank you for your interest in contributing to NasuaOS! This guide covers everyt
    git checkout -b my-feature
    ```
 4. **Make your changes**
-5. **Test** (`make all`, `make run`)
+5. **Test** (`make all`, then an explicit target such as `make run-x86_64`)
 6. **Commit** with a clear message
 7. **Push** and open a **Pull Request**
 
@@ -127,7 +127,7 @@ filesystem/clawfs: add tombstone support for deleted files
 
 ```bash
 make all           # Build everything
-make run           # Test in QEMU
+make run-x86_64    # Test in QEMU
 make clean         # Remove build artifacts
 make clean-all     # Full clean
 ```
@@ -135,7 +135,7 @@ make clean-all     # Full clean
 ### Debugging
 
 ```bash
-make run DEBUG_BUILD=true     # With debug symbols
+make run-x86_64 DEBUG_BUILD=true  # With debug symbols
 # Or:
 # 1. Run qemu with -s -S
 # 2. Attach GDB: gdb-multiarch

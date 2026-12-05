@@ -107,5 +107,5 @@ DEBUG_BUILD := false
 Override these variables when running make:
 
 ```bash
-make run ARCH=x86_64 QEMUFLAGS="-m 4G"
+make run-x86_64 QEMUFLAGS="-m 4G"
 ```

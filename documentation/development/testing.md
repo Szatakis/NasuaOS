@@ -7,8 +7,8 @@ NasuaOS can be tested using QEMU. This guide covers running, debugging, and test
 ### Standard Build and Run
 
 ```bash
-make all    # Build the ISO
-make run    # Run in QEMU
+make all          # Build the multi-architecture ISO
+make run-x86_64   # Run in QEMU; choose a different architecture target as needed
 ```
 
 ### Experimental Architectures
@@ -22,15 +22,16 @@ make run-riscv64
 make run-riscv32
 ```
 
-All four targets boot the ISO through Limine. AArch64 and RISC-V64 use the
-matching EDK2 firmware from `edk2-bins`. For ARM32 and RISC-V32, supply a
-matching UEFI firmware image through `QEMU_AARCH32_FIRMWARE` or
-`QEMU_RISCV32_FIRMWARE`. The `run-aarch32-direct` and `run-riscv32-direct`
-targets boot only the kernels and do not test Limine.
+All targets use the same ISO, which contains every architecture's kernel and
+Limine entry. AArch64 and RISC-V64 use EDK2 firmware from `edk2-bins`;
+AArch32 builds its pinned EDK2 firmware automatically, and RISC-V32 builds
+pinned S-mode U-Boot firmware and uses QEMU's bundled OpenSBI. The
+`run-aarch32-direct` and `run-riscv32-direct` targets boot only the kernels
+and do not test Limine. Bare `make run` is intentionally rejected; always
+select an explicit architecture target.
 
-All four targets provide a QEMU GTK serial-console tab for shell input. Select
-the `Serial` tab in the QEMU window; input is handled there rather than in the
-host terminal.
+The GTK-based QEMU targets provide a serial-console tab. Select the `Serial`
+tab in the QEMU window to view UART output and enter shell commands.
 
 ### HDD Mode
 
@@ -50,7 +51,7 @@ make run-bios
 The Makefile auto-detects WSL and uses the Windows QEMU binary:
 
 ```bash
-make run   # Automatically detects WSL
+make run-x86_64   # Automatically detects WSL
 ```
 
 ## QEMU Debugging

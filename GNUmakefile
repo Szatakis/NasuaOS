@@ -9,6 +9,9 @@ LIMINE_TEMPLATE := .config/config_generator/limine.conf.template
 DEFAULTS_CONFIG := .config/defaults.txt
 LIMINE_GENERATOR := .config/config_generator/generate_conf.py
 GENERATED_LIMINE := .config/limine.conf
+AARCH32_LIMINE_CONFIG := .config/limine-aarch32.conf
+RISCV32_LIMINE_CONFIG := .config/limine-riscv32.conf
+LIMINE_CONFIG ?= $(GENERATED_LIMINE)
 
 # UEFI shell fallback script baked into the ISO.  EDK2 only reaches it on
 # targets where the El Torito image is not bootable (e.g. RISC-V), and a
@@ -29,9 +32,11 @@ QEMU_ARM ?= qemu-system-arm
 QEMU_RISCV64 ?= qemu-system-riscv64
 QEMU_RISCV32 ?= qemu-system-riscv32
 QEMU_AARCH32_FIRMWARE ?= edk2-bins/aarch32/QEMU_EFI.fd
-QEMU_RISCV32_FIRMWARE ?=
+QEMU_RISCV32_FIRMWARE ?= edk2-bins/riscv32/u-boot.bin
 EDK2_JOBS ?= 2
+UBOOT_JOBS ?= 2
 AARCH32_FIRMWARE := edk2-bins/aarch32/QEMU_EFI.fd
+RISCV32_FIRMWARE := edk2-bins/riscv32/u-boot.bin
 
 # Default user QEMU flags.
 QEMU_X86_64 ?= qemu-system-x86_64
@@ -85,7 +90,9 @@ $(IMAGE_NAME).iso.xz: $(IMAGE_NAME).iso
 	xz $(XZFLAGS) -k -f $<
 
 .PHONY: run
-run: run-x86_64
+run:
+	@echo "Choose an explicit run target, e.g. 'make run-x86_64', 'make run-aarch32', or 'make run-riscv32'." >&2
+	@exit 2
 
 .PHONY: run-hdd
 run-hdd: run-hdd-x86_64
@@ -161,9 +168,9 @@ run-hdd-x86_64 run-hdd-x86_32: edk2-bins $(IMAGE_NAME).hdd $(FS_NAME).img
 		$(QEMU_NETDEV) \
 		$(QEMUFLAGS)
 
-# ARM and RISC-V boot the ISO through Limine. AArch32 firmware is built from
-# the last EDK2 release that supports ARM32; RISC-V32 firmware can be supplied
-# externally.
+# Every target boots the same multi-architecture ISO through Limine.
+# AArch32 firmware is built from the last EDK2 release that supports ARM32;
+# RISC-V32 uses S-mode U-Boot under QEMU's bundled OpenSBI.
 
 # ARM
 .PHONY: run-aarch64
@@ -185,15 +192,16 @@ run-aarch64: edk2-bins $(IMAGE_NAME).iso
 		$(QEMUFLAGS)
 
 .PHONY: run-aarch32
-run-aarch32: $(IMAGE_NAME).iso
+run-aarch32:
 	@test -r "$(QEMU_AARCH32_FIRMWARE)" || { \
 		echo "AArch32 UEFI firmware not found: $(QEMU_AARCH32_FIRMWARE)"; \
 		exit 2; \
 	}
+	$(MAKE) $(IMAGE_NAME).iso UEFI_STARTUP_NSH=.config/uefi_startup_aarch32.nsh \
+		LIMINE_CONFIG=$(AARCH32_LIMINE_CONFIG) REBUILD_ISO=1
 	$(QEMU_ARM) \
 		-M virt \
 		-cpu cortex-a15 \
-		-m 256 \
 		-bios "$(QEMU_AARCH32_FIRMWARE)" \
 		-cdrom $(IMAGE_NAME).iso \
 		-boot order=d \
@@ -203,7 +211,8 @@ run-aarch32: $(IMAGE_NAME).iso
 		-device usb-kbd \
 		-display gtk,show-tabs=on \
 		-serial vc:80Cx24C \
-		$(QEMUFLAGS)
+		$(QEMUFLAGS) \
+		-m 256
 
 .PHONY: aarch32-uefi-firmware
 aarch32-uefi-firmware: $(AARCH32_FIRMWARE)
@@ -249,27 +258,38 @@ run-riscv64: edk2-bins
 		$(QEMUFLAGS)
 
 .PHONY: run-riscv32
-run-riscv32: $(IMAGE_NAME).iso
-	@test -n "$(QEMU_RISCV32_FIRMWARE)" || { \
-		echo "Set QEMU_RISCV32_FIRMWARE to a RISC-V32 UEFI firmware image."; \
-		exit 2; \
-	}
+run-riscv32:
 	@test -r "$(QEMU_RISCV32_FIRMWARE)" || { \
 		echo "RISC-V32 UEFI firmware not found: $(QEMU_RISCV32_FIRMWARE)"; \
 		exit 2; \
 	}
+	$(MAKE) $(IMAGE_NAME).iso UEFI_STARTUP_NSH=.config/uefi_startup_riscv32.nsh \
+		LIMINE_CONFIG=$(RISCV32_LIMINE_CONFIG) REBUILD_ISO=1
 	$(QEMU_RISCV32) \
 		-M virt \
 		-cpu rv32 \
-		-m 256 \
-		-bios "$(QEMU_RISCV32_FIRMWARE)" \
-		-cdrom $(IMAGE_NAME).iso \
-		-boot order=d \
+		-bios default \
+		-kernel "$(QEMU_RISCV32_FIRMWARE)" \
+		-drive file=fat:rw:iso_root,format=raw,if=virtio \
 		-device ramfb \
 		-device virtio-keyboard-device \
+		-device qemu-xhci \
+		-device usb-kbd \
 		-display gtk,show-tabs=on \
 		-serial vc:80Cx24C \
-		$(QEMUFLAGS)
+		$(QEMUFLAGS) \
+		-m 256
+
+ifeq ($(QEMU_RISCV32_FIRMWARE),$(RISCV32_FIRMWARE))
+run-riscv32: $(RISCV32_FIRMWARE)
+endif
+
+.PHONY: riscv32-uefi-firmware
+riscv32-uefi-firmware: $(RISCV32_FIRMWARE)
+
+$(RISCV32_FIRMWARE): tools/build-riscv32-uefi-firmware.sh \
+		tools/patches/riscv32-ramfb.patch
+	UBOOT_JOBS=$(UBOOT_JOBS) bash "$<"
 
 .PHONY: run-riscv32-direct
 run-riscv32-direct: kernel_32bit/risc-v/bin/kernel
@@ -336,7 +356,16 @@ utilities:
 fs_sys:
 	$(MAKE) -C utilities/rootfs
 
-$(IMAGE_NAME).iso: limine-binary/limine kernels utilities fs_sys $(GENERATED_LIMINE)
+.PHONY: FORCE_ISO_REBUILD
+FORCE_ISO_REBUILD:
+
+$(AARCH32_LIMINE_CONFIG): $(GENERATED_LIMINE)
+	sed 's|^default_entry:.*|default_entry: Kernel 32-bit/aarch32|' $< > $@
+
+$(RISCV32_LIMINE_CONFIG): $(GENERATED_LIMINE)
+	sed 's|^default_entry:.*|default_entry: Kernel 32-bit/riscv32|' $< > $@
+
+$(IMAGE_NAME).iso: $(if $(REBUILD_ISO),FORCE_ISO_REBUILD) limine-binary/limine kernels utilities fs_sys $(LIMINE_CONFIG)
 	rm -rf iso_root
 
 	mkdir -p iso_root/EFI/
@@ -376,7 +405,7 @@ $(IMAGE_NAME).iso: limine-binary/limine kernels utilities fs_sys $(GENERATED_LIM
 	cp -v utilities/boot_options/installer/bin-x86_32/installer iso_root/boot/utils
 
 	cp -v utilities/rootfs/rootfs.img iso_root/system
-	cp -v .config/limine.conf iso_root/boot/limine/
+	cp -v $(LIMINE_CONFIG) iso_root/boot/limine/limine.conf
 	cp -v documentation/images/background.png iso_root/system/assets/images/
 	cp -v documentation/images/background_dark.png iso_root/system/assets/images/
 

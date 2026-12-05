@@ -1,4 +1,4 @@
-name: Release NasuaOS
+name: NasuaOS Release
 
 on:
   push:

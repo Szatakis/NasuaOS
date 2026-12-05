@@ -166,7 +166,7 @@ If any of these are missing or show errors, inspect the corresponding subsystem.
 
 ### QEMU Command Line
 
-The project's default QEMU invocation (via `make run`) uses:
+The x86-64 QEMU invocation (via `make run-x86_64`) uses:
 
 ```bash
 qemu-system-x86_64 \

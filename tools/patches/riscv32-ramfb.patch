@@ -1,0 +1,197 @@
+diff --git a/board/emulation/qemu-riscv/qemu-riscv.c b/board/emulation/qemu-riscv/qemu-riscv.c
+index 97c8211c..d6f02304 100644
+--- a/board/emulation/qemu-riscv/qemu-riscv.c
++++ b/board/emulation/qemu-riscv/qemu-riscv.c
+@@ -4,19 +4,169 @@
+  */
+ 
+ #include <dm.h>
++#include <dm/device-internal.h>
+ #include <dm/ofnode.h>
++#include <dm/root.h>
+ #include <env.h>
++#include <errno.h>
+ #include <fdtdec.h>
+ #include <image.h>
+ #include <log.h>
++#include <mapmem.h>
++#include <qfw.h>
+ #include <spl.h>
+ #include <init.h>
+ #include <usb.h>
++#include <video.h>
++#include <asm/io.h>
+ #include <virtio_types.h>
+ #include <virtio.h>
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
++#define QEMU_FW_CFG_BASE	0x10100000
++#define QEMU_FW_CFG_DMA_WRITE	0x10
++#define RAMFB_WIDTH		1280
++#define RAMFB_HEIGHT		720
++#define RAMFB_STRIDE		(RAMFB_WIDTH * sizeof(u32))
++
++struct qemu_fw_cfg_mmio {
++	union {
++		volatile u8 data8;
++		volatile u16 data16;
++		volatile u32 data32;
++		volatile u64 data64;
++	} data;
++	volatile u16 selector;
++	u8 padding[6];
++	volatile u64 dma;
++};
++
++struct qemu_ramfb_config {
++	__be64 address;
++	__be32 fourcc;
++	__be32 flags;
++	__be32 width;
++	__be32 height;
++	__be32 stride;
++} __packed;
++
++static u32 ramfb_buffer[RAMFB_WIDTH * RAMFB_HEIGHT] __aligned(4096);
++
++static void qemu_fw_cfg_select(volatile struct qemu_fw_cfg_mmio *fw_cfg,
++			       u16 selector)
++{
++	fw_cfg->selector = cpu_to_be16(selector);
++}
++
++static void qemu_fw_cfg_read(volatile struct qemu_fw_cfg_mmio *fw_cfg,
++			     u16 selector, void *buffer, size_t size)
++{
++	u8 *bytes = buffer;
++	size_t i;
++
++	if (selector != FW_CFG_INVALID)
++		qemu_fw_cfg_select(fw_cfg, selector);
++	for (i = 0; i < size; i++)
++		bytes[i] = fw_cfg->data.data8;
++}
++
++static int qemu_ramfb_find_selector(volatile struct qemu_fw_cfg_mmio *fw_cfg,
++				    u16 *selector)
++{
++	u8 count_bytes[4], entry[sizeof(struct fw_cfg_file)];
++	u32 count, i;
++
++	qemu_fw_cfg_read(fw_cfg, FW_CFG_FILE_DIR, count_bytes,
++			 sizeof(count_bytes));
++	count = ((u32)count_bytes[0] << 24) |
++		((u32)count_bytes[1] << 16) |
++		((u32)count_bytes[2] << 8) | count_bytes[3];
++	if (count > 4096)
++		return -E2BIG;
++
++	for (i = 0; i < count; i++) {
++		qemu_fw_cfg_read(fw_cfg, FW_CFG_INVALID, entry, sizeof(entry));
++		if (!strncmp((char *)&entry[8], "etc/ramfb",
++			     sizeof("etc/ramfb")) &&
++		    entry[8 + sizeof("etc/ramfb") - 1] == '\0') {
++			*selector = ((u16)entry[4] << 8) | entry[5];
++			return 0;
++		}
++	}
++
++	return -ENOENT;
++}
++
++static int qemu_ramfb_init(void)
++{
++	volatile struct qemu_fw_cfg_mmio *fw_cfg;
++	struct qemu_ramfb_config config;
++	struct qfw_dma dma __aligned(8);
++	u8 signature[4], id;
++	u16 selector;
++	int ret;
++
++	fw_cfg = map_physmem(QEMU_FW_CFG_BASE, sizeof(*fw_cfg), MAP_NOCACHE);
++	if (!fw_cfg)
++		return -ENODEV;
++
++	qemu_fw_cfg_read(fw_cfg, FW_CFG_SIGNATURE, signature, sizeof(signature));
++	if (memcmp(signature, "QEMU", sizeof(signature)))
++		return -ENODEV;
++
++	qemu_fw_cfg_read(fw_cfg, FW_CFG_ID, &id, sizeof(id));
++	if (!(id & FW_CFG_DMA_ENABLED))
++		return -ENODEV;
++
++	ret = qemu_ramfb_find_selector(fw_cfg, &selector);
++	if (ret)
++		return ret;
++
++	config.address = cpu_to_be64((uintptr_t)ramfb_buffer);
++	config.fourcc = cpu_to_be32(0x34325258); /* DRM_FORMAT_XRGB8888 */
++	config.flags = 0;
++	config.width = cpu_to_be32(RAMFB_WIDTH);
++	config.height = cpu_to_be32(RAMFB_HEIGHT);
++	config.stride = cpu_to_be32(RAMFB_STRIDE);
++
++	dma.control = cpu_to_be32(FW_CFG_DMA_SELECT |
++				  ((u32)selector << 16) |
++				  QEMU_FW_CFG_DMA_WRITE);
++	dma.length = cpu_to_be32(sizeof(config));
++	dma.address = cpu_to_be64((uintptr_t)&config);
++	barrier();
++	fw_cfg->dma = cpu_to_be64((uintptr_t)&dma);
++	while (be32_to_cpu(dma.control) & ~FW_CFG_DMA_ERROR)
++		;
++	if (be32_to_cpu(dma.control) & FW_CFG_DMA_ERROR)
++		return -EIO;
++
++	return 0;
++}
++
++static int qemu_ramfb_video_probe(struct udevice *dev)
++{
++	struct video_uc_plat *plat = dev_get_uclass_plat(dev);
++	struct video_priv *priv = dev_get_uclass_priv(dev);
++
++	plat->base = (ulong)ramfb_buffer;
++	plat->size = sizeof(ramfb_buffer);
++	priv->xsize = RAMFB_WIDTH;
++	priv->ysize = RAMFB_HEIGHT;
++	priv->bpix = VIDEO_BPP32;
++	priv->format = VIDEO_X8B8G8R8;
++	video_set_flush_dcache(dev, true);
++
++	return 0;
++}
++
++U_BOOT_DRIVER(qemu_ramfb_video) = {
++	.name	= "qemu_ramfb_video",
++	.id	= UCLASS_VIDEO,
++	.probe	= qemu_ramfb_video_probe,
++};
++
+ #if IS_ENABLED(CONFIG_MTD_NOR_FLASH)
+ int is_flash_available(void)
+ {
+@@ -30,6 +180,22 @@ int is_flash_available(void)
+ 
+ int board_late_init(void)
+ {
++	struct udevice *video_dev;
++	int ret;
++
++	ret = qemu_ramfb_init();
++	if (ret) {
++		printf("Failed to initialize QEMU RAMFB: %d\n", ret);
++		return ret;
++	}
++
++	ret = device_bind(dm_root(), DM_DRIVER_GET(qemu_ramfb_video),
++			  "ramfb", NULL, ofnode_null(), &video_dev);
++	if (ret) {
++		printf("Failed to bind QEMU RAMFB video device: %d\n", ret);
++		return ret;
++	}
++
+ 	/* start usb so that usb keyboard can be used as input device */
+ 	if (CONFIG_IS_ENABLED(USB_KEYBOARD))
+ 		usb_init();

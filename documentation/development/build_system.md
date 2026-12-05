@@ -10,7 +10,7 @@ NasuaOS uses a hierarchical GNU Make-based build system.
 | Binutils    | Any modern    | `objcopy`, `ld` for linking                    |
 | Make        | 4.x+          | GNU Make                                       |
 | Python 3    | 3.8+          | For config generation                          |
-| QEMU        | 7.0+          | For testing (`make run`)                       |
+| QEMU        | 7.0+          | For testing (`make run-x86_64`, `make run-aarch32`, etc.) |
 | mtools      | Any           | For rootfs image creation (`mformat`, `mcopy`) |
 | xorriso     | Any           | For ISO image creation                         |
 | Limine      | Latest        | Bootloader                                     |
@@ -37,13 +37,13 @@ architectures. Kernel sources live in `kernel_64bit/<arch>/` and
 | Command             | Description                                      |
 |---------------------|--------------------------------------------------|
 | `make all`          | Build everything (all kernels + rootfs + ISO)    |
-| `make run`          | Run x86_64 image in QEMU (alias: `make run-x86_64`) |
+| `make run-x86_64`   | Run the multi-architecture ISO in x86-64 QEMU |
 | `make run-x86_32`   | Run the same ISO; pick the 32-bit entry in Limine |
 | `make run-aarch64`  | Boot AArch64 through Limine and EDK2 in QEMU     |
 | `make run-aarch32`  | Build AArch32 EDK2 firmware if needed, then boot ARMv7 through Limine |
 | `make run-aarch32-direct` | Boot the ARMv7 kernel directly for a kernel-only smoke test |
 | `make run-riscv64`  | Boot RISC-V64 through Limine and EDK2 in QEMU    |
-| `make run-riscv32`  | Boot RISC-V32 through Limine; requires `QEMU_RISCV32_FIRMWARE` |
+| `make run-riscv32`  | Boot RISC-V32 through Limine and S-mode U-Boot |
 | `make run-riscv32-direct` | Boot the RISC-V32 kernel directly for a kernel-only smoke test |
 | `make aarch32-uefi-firmware` | Build the pinned EDK2 AArch32 QEMU firmware |
 | `make run-hdd`      | Build and run in QEMU (HDD mode)                 |
@@ -229,10 +229,13 @@ xz -d NasuaOS-x86_64.iso.xz   # or: unxz NasuaOS-x86_64.iso.xz
 After building, test with:
 
 ```bash
-make run              # QEMU with ISO
+make run-x86_64       # QEMU with the multi-architecture ISO
 make run-hdd          # QEMU with HDD
 make run-bios         # QEMU with BIOS mode
 ```
+
+Choose an explicit architecture target; bare `make run` is intentionally
+rejected.
 
 See [Testing](testing.md) for more details on the testing workflow.
 

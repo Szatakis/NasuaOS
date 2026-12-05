@@ -19,7 +19,8 @@ Install the following tools before building:
 - Python 3
 - UnZip
 - XZ-Utils
-- QEMU *(optional, recommended for testing (best 10.2.50))*
+- Make
+- QEMU *(optional, recommended for testing)*
 
 ## Clone the Repository
 
@@ -38,11 +39,17 @@ make all
 
 ## Build and Run
 
-If QEMU is installed, you can build and launch NasuaOS with:
+The ISO built by `make all` contains the kernels and Limine entries for all
+supported architectures. Select an explicit run target for the machine you
+want to emulate; bare `make run` intentionally does not choose an architecture.
 
 ```bash
-make run
+make run-x86_64
 ```
+
+For RISC-V32, the pinned U-Boot build initializes QEMU RAMFB and exposes it
+through EFI GOP before handing off to Limine, so the boot menu uses the
+graphical display.
 
 # Platform Setup
 
@@ -53,8 +60,16 @@ Install the required packages:
 ```bash
 sudo apt update
 
-sudo apt install git curl gcc g++ cmake xorriso clang lld nasm mtools python3 qemu-system-x86 unzip
+sudo apt install git curl make gcc g++ cmake xorriso clang lld nasm mtools \
+    python3 python3-pyelftools unzip xz-utils qemu-system-x86 qemu-system-arm \
+    qemu-system-misc acpica-tools gcc-arm-none-eabi uuid-dev pkg-config bison \
+    flex device-tree-compiler gcc-riscv64-unknown-elf \
+    binutils-riscv64-linux-gnu libgnutls28-dev libssl-dev
 ```
+
+This single package set includes the build and emulator dependencies for the
+standard multi-architecture ISO and the AArch32/RISC-V32 Limine run targets.
+The firmware builders fetch their pinned source revisions on first use.
 
 Clone the repository:
 
@@ -79,10 +94,10 @@ For a cleaner build output with synchronized target logs and less terminal noise
 make --output-sync=target --silent
 ```
 
-Run it:
+Run a specific architecture:
 
 ```bash
-make run
+make run-x86_64
 ```
 
 ## Windows (WSL / WSL2)
@@ -107,9 +122,13 @@ Inside your Linux distribution, follow the **Ubuntu / Debian** instructions abov
 | Command | Description |
 |---------|-------------|
 | `make all` | Build NasuaOS |
-| `make run` | Build and run in QEMU |
+| `make run-x86_64` | Build and run the multi-architecture ISO in x86-64 QEMU |
+| `make run-aarch32` | Run the multi-architecture ISO on AArch32 QEMU |
+| `make run-riscv32` | Run the multi-architecture ISO on RISC-V32 QEMU |
 | `make compress` | Compress the ISO to `NasuaOS-x86_64.iso.xz` (requires `xz`) |
 | `make clean` | Remove build artifacts |
+
+`make run` is intentionally rejected: choose the architecture-specific target.
 
 # Troubleshooting
 

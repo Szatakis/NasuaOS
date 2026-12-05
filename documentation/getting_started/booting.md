@@ -33,15 +33,17 @@ architecture:
 | Hardware Test       | Multiboot2 | `hdtest` for hardware diagnostics                  |
 | Kernel Debugger     | Multiboot2 | `kdebug` for kernel inspection                     |
 
-AArch64 and RISC-V64 boot the ISO through Limine with their matching EDK2
-firmware. ARMv7 and RISC-V32 are also installed on the ISO with matching
-Limine EFI loaders and protocol entries. `make run-aarch32` builds the
-AArch32 QEMU UEFI firmware from the pinned EDK2 source release on first use;
-it requires `gcc-arm-none-eabi`, `acpica-tools`, `uuid-dev`, and standard
-build tools. An alternate image can be selected with
-`QEMU_AARCH32_FIRMWARE=/path/to/firmware.fd`. QEMU firmware for RISC-V32
-remains external and can be set with `QEMU_RISCV32_FIRMWARE`. The
-`run-aarch32-direct` and `run-riscv32-direct` targets remain available for
+AArch64, RISC-V64, AArch32, and RISC-V32 kernels are all included in the same
+ISO with their matching Limine entries. Use an architecture-specific run
+target; bare `make run` intentionally exits with an instruction to choose one.
+`make run-aarch32` builds the pinned AArch32 QEMU UEFI firmware on first use.
+`make run-riscv32` builds pinned S-mode U-Boot firmware on first use and boots
+it under QEMU's bundled OpenSBI firmware before loading Limine from the ISO
+contents. The standard build-instructions package list includes the required
+firmware build dependencies. Alternate firmware can be selected with
+`QEMU_AARCH32_FIRMWARE=/path/to/firmware.fd` or
+`QEMU_RISCV32_FIRMWARE=/path/to/u-boot.bin`.
+The `run-aarch32-direct` and `run-riscv32-direct` targets remain available for
 kernel-only smoke testing without firmware.
 
 ## Boot Modules
@@ -65,11 +67,13 @@ If no boot config matches, the system boots normally with default settings.
 
 ## Booting in QEMU
 
-### ISO Mode (default)
+### ISO Mode
 ```bash
-make run
+make run-x86_64
 ```
-This builds and launches NasuaOS with the ISO as a CD-ROM, using the Limine bootloader.
+This builds and launches the all-architecture NasuaOS ISO with the selected
+architecture through Limine. Choose `make run-aarch32` or `make run-riscv32`
+to start those 32-bit ports.
 
 For AArch32, the first invocation builds its firmware automatically:
 
@@ -80,6 +84,15 @@ make run-aarch32
 The firmware build needs Git, Python 3, GCC/G++, GNU Make, `gcc-arm-none-eabi`,
 `acpica-tools`, and `uuid-dev`. Use `QEMU_AARCH32_FIRMWARE=/path/to/arm32-uefi.fd`
 to provide a prebuilt firmware instead.
+
+For RISC-V32, run:
+
+```bash
+make run-riscv32
+```
+
+S-mode U-Boot is built from a pinned source revision on first use, and QEMU's
+bundled OpenSBI provides the M-mode firmware.
 
 ### HDD Mode
 ```bash
