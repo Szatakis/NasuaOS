@@ -84,9 +84,7 @@ for efi in BOOTIA32.EFI BOOTX64.EFI BOOTAA64.EFI BOOTARM.EFI BOOTRISCV64.EFI BOO
     xorriso -osirrox on -indev "$iso" \
         -extract "/EFI/BOOT/$efi" "$tmp_dir/$efi" >/dev/null 2>&1
     test -s "$tmp_dir/$efi"
-    mcopy -i "$root/iso_root/boot/limine/limine-uefi-cd.bin" \
-        "::/EFI/BOOT/$efi" "$tmp_dir/embedded-$efi"
-    cmp "$root/iso_root/EFI/BOOT/$efi" "$tmp_dir/embedded-$efi"
+    cmp "$root/iso_root/EFI/BOOT/$efi" "$tmp_dir/$efi"
 done
 
 file "$tmp_dir/BOOTIA32.EFI" | grep -Eq 'PE32 executable.*Intel i386'
