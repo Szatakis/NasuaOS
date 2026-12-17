@@ -260,8 +260,6 @@ extern "C" void kmain()
         {
             Timer::redraw = false;
 
-            Gpu::clear_screen(COLOR_NASUA_BG);
-
             draw_background();
             draw_desktop_icons();
 

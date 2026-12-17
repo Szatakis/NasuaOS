@@ -4,6 +4,9 @@ NAPP_APPLICATION("settings", "System settings and information", true, {}, false,
 
 static const napp_api* settings_api = nullptr;
 static int settings_page = 0;
+static bool settings_dark_mode = true;
+static bool settings_theme_saved = false;
+static bool settings_theme_changed = false;
 
 static constexpr int PAGE_COUNT = 4;
 static constexpr int CHAR_WIDTH = 9;
@@ -24,6 +27,26 @@ static const char* page_name(int page)
         default:
             return "";
     }
+}
+
+static uint32_t panel_color()
+{
+    return settings_dark_mode ? 0xFF11151C : 0xFFF8FAFC;
+}
+
+static uint32_t sidebar_color()
+{
+    return settings_dark_mode ? 0xFF151A22 : 0xFFE9EEF4;
+}
+
+static uint32_t primary_text_color()
+{
+    return settings_dark_mode ? 0xFFFFFFFF : 0xFF202833;
+}
+
+static uint32_t secondary_text_color()
+{
+    return settings_dark_mode ? 0xFF9AA4B2 : 0xFF687383;
 }
 
 static void draw_text_clipped(const char* text, int x, int y, int right_limit, int bottom_limit, uint32_t color)
@@ -80,9 +103,13 @@ static void draw_page_button(int x, int y, int width, int height, const char* te
         return;
     }
 
-    const uint32_t background = selected ? 0x252D3A : 0x181D25;
-    const uint32_t border = selected ? 0x4A5568 : 0x252B35;
-    const uint32_t text_color = selected ? 0xFFFFFFFF : 0xA8B0BC;
+    const uint32_t background = settings_dark_mode
+        ? (selected ? 0xFF252D3A : 0xFF181D25)
+        : (selected ? 0xFFDCE5EF : 0xFFE9EEF4);
+    const uint32_t border = settings_dark_mode
+        ? (selected ? 0xFF4A5568 : 0xFF252B35)
+        : (selected ? 0xFF94A3B8 : 0xFFD1D9E3);
+    const uint32_t text_color = selected ? primary_text_color() : secondary_text_color();
 
     draw_panel(x, y, width, height, background);
     draw_border(x, y, width, height, border);
@@ -173,49 +200,122 @@ static void draw_system_page(int x, int y, int width, int height)
 
     const int right = x + width;
     const int bottom = y + height;
-    draw_text_clipped("System Information", x, y, right, bottom, 0xFFFFFFFF);
+    draw_text_clipped("System Information", x, y, right, bottom, primary_text_color());
 
     napp_system_info info{};
     const bool has_system_info = settings_api != nullptr && settings_api->abi_version >= 10 && settings_api->get_system_info != nullptr && settings_api->get_system_info(&info);
 
-    draw_text_clipped("Operating System:", x, y + 28, right, bottom, 0x9AA4B2);
-    draw_text_clipped("NasuaOS", x + 160, y + 28, right, bottom, 0xFFFFFFFF);
+    draw_text_clipped("Operating System:", x, y + 28, right, bottom, secondary_text_color());
+    draw_text_clipped("NasuaOS", x + 160, y + 28, right, bottom, primary_text_color());
 
-    draw_text_clipped("Architecture:", x, y + 50, right, bottom, 0x9AA4B2);
+    draw_text_clipped("Architecture:", x, y + 50, right, bottom, secondary_text_color());
     if (has_system_info)
     {
-        draw_text_clipped(info.architecture, x + 160, y + 50, right, bottom, 0xFFFFFFFF);
+        draw_text_clipped(info.architecture, x + 160, y + 50, right, bottom, primary_text_color());
     }
 
-    draw_text_clipped("Kernel:", x, y + 72, right, bottom, 0x9AA4B2);
-    draw_text_clipped("NasuaOS Kernel", x + 160, y + 72, right, bottom, 0xFFFFFFFF);
+    draw_text_clipped("Kernel:", x, y + 72, right, bottom, secondary_text_color());
+    draw_text_clipped("NasuaOS Kernel", x + 160, y + 72, right, bottom, primary_text_color());
 
-    draw_text_clipped("Graphics:", x, y + 94, right, bottom, 0x9AA4B2);
-    draw_text_clipped("Framebuffer", x + 160, y + 94, right, bottom, 0xFFFFFFFF);
+    draw_text_clipped("Graphics:", x, y + 94, right, bottom, secondary_text_color());
+    draw_text_clipped("Framebuffer", x + 160, y + 94, right, bottom, primary_text_color());
 
-    draw_text_clipped("Resolution:", x, y + 116, right, bottom, 0x9AA4B2);
+    draw_text_clipped("Resolution:", x, y + 116, right, bottom, secondary_text_color());
     if (has_system_info)
     {
         char resolution[48];
         format_resolution(resolution, sizeof(resolution), info.framebuffer_width, info.framebuffer_height);
-        draw_text_clipped(resolution, x + 160, y + 116, right, bottom, 0xFFFFFFFF);
+        draw_text_clipped(resolution, x + 160, y + 116, right, bottom, primary_text_color());
     }
 
-    draw_text_clipped("Memory Size:", x, y + 146, right, bottom, 0x9AA4B2);
+    draw_text_clipped("Memory Size:", x, y + 146, right, bottom, secondary_text_color());
     if (has_system_info)
     {
         char memory[40];
         format_megabytes(memory, sizeof(memory), info.memory_total_bytes);
-        draw_text_clipped(memory, x + 160, y + 146, right, bottom, 0xFFFFFFFF);
+        draw_text_clipped(memory, x + 160, y + 146, right, bottom, primary_text_color());
     }
 
-    draw_text_clipped("Disk Size:", x, y + 168, right, bottom, 0x9AA4B2);
+    draw_text_clipped("Disk Size:", x, y + 168, right, bottom, secondary_text_color());
     if (has_system_info)
     {
         char storage[40];
         format_megabytes(storage, sizeof(storage), info.storage_total_bytes);
-        draw_text_clipped(storage, x + 160, y + 168, right, bottom, 0xFFFFFFFF);
+        draw_text_clipped(storage, x + 160, y + 168, right, bottom, primary_text_color());
     }
+}
+
+static void draw_display_page(int x, int y, int width, int height)
+{
+    const int right = x + width;
+    const int bottom = y + height;
+    napp_system_info info{};
+    const bool has_system_info = settings_api != nullptr &&
+        settings_api->get_system_info != nullptr &&
+        settings_api->get_system_info(&info);
+
+    draw_text_clipped("Display & Performance", x, y, right, bottom, primary_text_color());
+    draw_text_clipped("Resolution:", x, y + 38, right, bottom, secondary_text_color());
+    if (has_system_info)
+    {
+        char resolution[48];
+        format_resolution(resolution, sizeof(resolution),
+                          info.framebuffer_width, info.framebuffer_height);
+        draw_text_clipped(resolution, x, y + 58, right, bottom, primary_text_color());
+    }
+    draw_text_clipped("Renderer: software framebuffer", x, y + 94, right, bottom,
+                      primary_text_color());
+    draw_text_clipped("Reduced duplicate screen clearing", x, y + 118, right, bottom,
+                      primary_text_color());
+    draw_text_clipped("No hardware acceleration is available yet.", x, y + 150,
+                      right, bottom, secondary_text_color());
+}
+
+static void draw_theme_option(int x, int y, int width, const char* text, bool selected)
+{
+    const uint32_t background = settings_dark_mode
+        ? (selected ? 0xFF252D3A : 0xFF181D25)
+        : (selected ? 0xFFDCE5EF : 0xFFE9EEF4);
+    const uint32_t border = selected
+        ? (settings_dark_mode ? 0xFF64748B : 0xFF8293A8)
+        : (settings_dark_mode ? 0xFF303846 : 0xFFD1D9E3);
+    draw_panel(x, y, width, 42, background);
+    draw_border(x, y, width, 42, border);
+    draw_text_clipped(text, x + 12, y + 14, x + width - 8, y + 42,
+                      primary_text_color());
+}
+
+static void draw_appearance_page(int x, int y, int width, int height)
+{
+    const int right = x + width;
+    const int bottom = y + height;
+    draw_text_clipped("Appearance", x, y, right, bottom, primary_text_color());
+    draw_text_clipped("Choose a desktop theme:", x, y + 22, right, bottom,
+                      secondary_text_color());
+    draw_theme_option(x, y + 48, width, "Light theme", !settings_dark_mode);
+    draw_theme_option(x, y + 100, width, "Dark theme", settings_dark_mode);
+    const char* status = settings_theme_saved
+        ? "Saved for this user."
+        : (settings_theme_changed ? "Could not save theme to ClawFS." : "Click a theme to change it.");
+    draw_text_clipped(status,
+                      x, y + 158, right, bottom, secondary_text_color());
+    if (settings_theme_changed && !settings_theme_saved)
+    {
+        draw_text_clipped("It may reset after reboot; check disk access.",
+                          x, y + 180, right, bottom, secondary_text_color());
+    }
+}
+
+static void draw_about_page(int x, int y, int width, int height)
+{
+    const int right = x + width;
+    const int bottom = y + height;
+    draw_text_clipped("About NasuaOS", x, y, right, bottom, primary_text_color());
+    draw_text_clipped("Version: 0.8.0", x, y + 38, right, bottom, primary_text_color());
+    draw_text_clipped("A hobby operating system built from scratch.", x, y + 62,
+                      right, bottom, secondary_text_color());
+    draw_text_clipped("Settings are stored per user on ClawFS.", x, y + 94,
+                      right, bottom, secondary_text_color());
 }
 
 static int get_sidebar_width(int content_width)
@@ -255,11 +355,12 @@ static void draw_settings(napp_window* window)
     const int content_height = window->height - titlebar_height;
     const int sidebar_width = get_sidebar_width(content_width);
 
-    draw_panel(content_x, content_y, content_width, content_height, 0x11151C);
-    draw_panel(content_x, content_y, sidebar_width, content_height, 0x151A22);
+    draw_panel(content_x, content_y, content_width, content_height, panel_color());
+    draw_panel(content_x, content_y, sidebar_width, content_height, sidebar_color());
     if (sidebar_width < content_width)
     {
-        draw_panel(content_x + sidebar_width, content_y, 1, content_height, 0x2A303A);
+        draw_panel(content_x + sidebar_width, content_y, 1, content_height,
+                    settings_dark_mode ? 0xFF2A303A : 0xFFD1D9E3);
     }
 
     const int button_x = content_x + 8;
@@ -296,13 +397,20 @@ static void draw_settings(napp_window* window)
         return;
     }
 
-    if (settings_page == 0)
+    switch (settings_page)
     {
-        draw_system_page(page_x, page_y, page_width, page_height);
-    }
-    else
-    {
-        draw_text_clipped(page_name(settings_page), page_x, page_y, page_x + page_width, page_y + page_height, 0xFFFFFFFF);
+        case 0:
+            draw_system_page(page_x, page_y, page_width, page_height);
+            break;
+        case 1:
+            draw_display_page(page_x, page_y, page_width, page_height);
+            break;
+        case 2:
+            draw_appearance_page(page_x, page_y, page_width, page_height);
+            break;
+        case 3:
+            draw_about_page(page_x, page_y, page_width, page_height);
+            break;
     }
 }
 
@@ -331,6 +439,31 @@ static void settings_mouse(napp_window* window, int mouse_x, int mouse_y)
         }
         button_y += button_height + 6;
     }
+
+    if (settings_page == 2 && settings_api != nullptr &&
+        settings_api->abi_version >= 19 && settings_api->set_desktop_dark_mode != nullptr)
+    {
+        const int page_x = content_x + sidebar_width + 20;
+        const int page_y = content_y + 18;
+        const int page_width = content_width - sidebar_width - 32;
+        if (mouse_x >= page_x && mouse_x < page_x + page_width)
+        {
+            if (mouse_y >= page_y + 48 && mouse_y < page_y + 90)
+            {
+                settings_dark_mode = false;
+                settings_theme_saved = settings_api->set_desktop_dark_mode(false);
+                settings_theme_changed = true;
+                return;
+            }
+            if (mouse_y >= page_y + 100 && mouse_y < page_y + 142)
+            {
+                settings_dark_mode = true;
+                settings_theme_saved = settings_api->set_desktop_dark_mode(true);
+                settings_theme_changed = true;
+                return;
+            }
+        }
+    }
 }
 
 int _start(const napp_api* api)
@@ -342,6 +475,12 @@ int _start(const napp_api* api)
 
     settings_api = api;
     settings_page = 0;
+    settings_dark_mode = api->abi_version >= 19 &&
+        api->get_desktop_dark_mode != nullptr
+        ? api->get_desktop_dark_mode()
+        : true;
+    settings_theme_saved = false;
+    settings_theme_changed = false;
     const napp_window_config config =
     {
         "Settings", 500, 350, true, true, nullptr,

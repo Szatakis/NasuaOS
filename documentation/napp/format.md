@@ -80,15 +80,16 @@ The loader checks this magic value to verify the file is a valid NAPP binary. If
 ## ABI Version
 
 ```cpp
-#define NAPP_ABI_VERSION 13
+#define NAPP_ABI_VERSION 19
 ```
 
-The current NAPP ABI version is 13. The loader supports ABI versions 6 through
-13. ABI version 13 adds Start Menu categories; ABI version 12 adds user-mode
-applications; ABI version 11 adds colored output redirection; ABI version 10
-adds process snapshots and system information; ABI version 9 adds username
-lookup; ABI version 8 adds optional command help text to the header. ABI
-version 7 adds the Start Menu visibility field.
+The current NAPP ABI version is 19. The loader supports ABI versions 6 through
+19. ABI version 19 adds desktop theme controls; ABI version 18 adds directory
+listing and audio services. ABI version 13 adds Start Menu categories; ABI
+version 12 adds user-mode applications; ABI version 11 adds colored output
+redirection; ABI version 10 adds process snapshots and system information; ABI
+version 9 adds username lookup; ABI version 8 adds optional command help text
+to the header. ABI version 7 adds the Start Menu visibility field.
 ABI version 4 added the `http_get`
 service for plain HTTP requests over the kernel's DNS and TCP network stack.
 ABI version 5 added complete-file ClawFS read and write services. ABI version 6

@@ -1794,6 +1794,16 @@ static bool napp_api_audio_set_volume(uint32_t percent)
     return Audio::set_volume(static_cast<uint8_t>(percent));
 }
 
+static bool napp_api_set_desktop_dark_mode(bool dark)
+{
+    return set_desktop_dark_mode(dark);
+}
+
+static bool napp_api_get_desktop_dark_mode()
+{
+    return desktop_dark_mode;
+}
+
 static napp_api kernel_napp_api =
 {
     NAPP_ABI_VERSION,
@@ -1845,7 +1855,9 @@ static napp_api kernel_napp_api =
     napp_api_audio_play_wav,
     napp_api_audio_play_poll,
     napp_api_audio_play_stop,
-    napp_api_audio_set_volume
+    napp_api_audio_set_volume,
+    napp_api_get_desktop_dark_mode,
+    napp_api_set_desktop_dark_mode
 };
 
 // Rebases the absolute pointers stored inside a NAPP image. The image is

@@ -14,7 +14,8 @@ extern bool menu_start_open;
 extern size_t bar_h;
 extern size_t bar_h_scaled;
 extern bool desktop_dark_mode;
-void set_desktop_dark_mode(bool dark);
+bool set_desktop_dark_mode(bool dark);
+void load_desktop_settings();
 
 void update_gui_state(int mouse_x, int mouse_y);
 

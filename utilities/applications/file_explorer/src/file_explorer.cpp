@@ -2,13 +2,13 @@
 
 NAPP_APPLICATION("file explorer", "Graphical file explorer", true, {}, false, "Utilities");
 
-static constexpr uint32_t FILES_BACKGROUND = 0xFF11151D;
-static constexpr uint32_t FILES_SURFACE = 0xFF1B222D;
-static constexpr uint32_t FILES_INPUT = 0xFF283240;
-static constexpr uint32_t FILES_TEXT = 0xFFE1E7EF;
-static constexpr uint32_t FILES_MUTED = 0xFF9BA8B8;
-static constexpr uint32_t FILES_ACCENT = 0xFF59E81B;
-static constexpr uint32_t FILES_SELECTED = 0xFF354554;
+static uint32_t files_background = 0xFF11151D;
+static uint32_t files_surface = 0xFF1B222D;
+static uint32_t files_input = 0xFF283240;
+static uint32_t files_text = 0xFFE1E7EF;
+static uint32_t files_muted = 0xFF9BA8B8;
+static uint32_t files_accent = 0xFF59E81B;
+static uint32_t files_selected = 0xFF354554;
 static constexpr int FILES_ENTRY_COUNT = 12;
 static constexpr int FILES_NAME_LENGTH = 28;
 static constexpr int FILES_PREVIEW_CAPACITY = 1024;
@@ -37,6 +37,20 @@ struct files_state
 static const napp_api* files_api = nullptr;
 static const napp_gui* files_gui = nullptr;
 static files_state state = {};
+
+static void files_update_theme()
+{
+    const bool dark = files_api == nullptr || files_api->abi_version < 19 ||
+        files_api->get_desktop_dark_mode == nullptr ||
+        files_api->get_desktop_dark_mode();
+    files_background = dark ? 0xFF11151D : 0xFFF8FAFC;
+    files_surface = dark ? 0xFF1B222D : 0xFFE9EEF4;
+    files_input = dark ? 0xFF283240 : 0xFFE1E7EF;
+    files_text = dark ? 0xFFE1E7EF : 0xFF202833;
+    files_muted = dark ? 0xFF9BA8B8 : 0xFF687383;
+    files_accent = dark ? 0xFF59E81B : 0xFF287D1D;
+    files_selected = dark ? 0xFF354554 : 0xFFDCE5EF;
+}
 
 static int files_length(const char* text)
 {
@@ -220,8 +234,8 @@ static void files_go_up()
 
 static void files_draw_button(int x, int y, int width, const char* label, bool active)
 {
-    files_gui->fill_block(x, y, active ? FILES_SELECTED : FILES_INPUT, width, 26);
-    files_gui->draw_text(label, x + 8, y + 9, active ? FILES_ACCENT : FILES_TEXT);
+    files_gui->fill_block(x, y, active ? files_selected : files_input, width, 26);
+    files_gui->draw_text(label, x + 8, y + 9, active ? files_accent : files_text);
 }
 
 static void files_draw(napp_window* window)
@@ -235,12 +249,13 @@ static void files_draw(napp_window* window)
         return;
     }
 
-    files_gui->fill_block(x, y, FILES_BACKGROUND, content_width, content_height);
+    files_update_theme();
+    files_gui->fill_block(x, y, files_background, content_width, content_height);
 
     files_draw_button(x + 12, y + 10, 54, "Up", true);
     files_draw_button(x + 72, y + 10, 78, "Refresh", false);
-    files_gui->fill_block(x + 160, y + 10, FILES_INPUT, content_width - 172, 26);
-    files_gui->draw_text(state.path, x + 170, y + 19, FILES_TEXT);
+    files_gui->fill_block(x + 160, y + 10, files_input, content_width - 172, 26);
+    files_gui->draw_text(state.path, x + 170, y + 19, files_text);
 
     const int sidebar_x = x + 12;
     const int sidebar_y = y + 48;
@@ -248,18 +263,18 @@ static void files_draw(napp_window* window)
     const int list_x = x + 156;
     const int list_y = y + 48;
     const int list_width = content_width - 168;
-    files_gui->fill_block(sidebar_x, sidebar_y, FILES_SURFACE, sidebar_width, content_height - 60);
-    files_gui->fill_block(list_x, list_y, FILES_SURFACE, list_width, content_height - 60);
+    files_gui->fill_block(sidebar_x, sidebar_y, files_surface, sidebar_width, content_height - 60);
+    files_gui->fill_block(list_x, list_y, files_surface, list_width, content_height - 60);
 
-    files_gui->draw_text("LOCATIONS", sidebar_x + 10, sidebar_y + 10, FILES_MUTED);
-    files_gui->draw_text("Home", sidebar_x + 12, sidebar_y + 38, FILES_TEXT);
-    files_gui->draw_text("Documents", sidebar_x + 12, sidebar_y + 66, FILES_TEXT);
-    files_gui->draw_text("Downloads", sidebar_x + 12, sidebar_y + 94, FILES_TEXT);
-    files_gui->draw_text("Root", sidebar_x + 12, sidebar_y + 122, FILES_TEXT);
+    files_gui->draw_text("LOCATIONS", sidebar_x + 10, sidebar_y + 10, files_muted);
+    files_gui->draw_text("Home", sidebar_x + 12, sidebar_y + 38, files_text);
+    files_gui->draw_text("Documents", sidebar_x + 12, sidebar_y + 66, files_text);
+    files_gui->draw_text("Downloads", sidebar_x + 12, sidebar_y + 94, files_text);
+    files_gui->draw_text("Root", sidebar_x + 12, sidebar_y + 122, files_text);
 
-    files_gui->draw_text("NAME", list_x + 12, list_y + 10, FILES_MUTED);
-    files_gui->draw_text("TYPE", list_x + list_width - 90, list_y + 10, FILES_MUTED);
-    files_gui->fill_block(list_x + 8, list_y + 29, FILES_INPUT, list_width - 16, 1);
+    files_gui->draw_text("NAME", list_x + 12, list_y + 10, files_muted);
+    files_gui->draw_text("TYPE", list_x + list_width - 90, list_y + 10, files_muted);
+    files_gui->fill_block(list_x + 8, list_y + 29, files_input, list_width - 16, 1);
 
     const int row_height = 24;
     const int rows_y = list_y + 36;
@@ -269,23 +284,23 @@ static void files_draw(napp_window* window)
         const int row_y = rows_y + index * row_height;
         if (index == state.selected)
         {
-            files_gui->fill_block(list_x + 4, row_y - 3, FILES_SELECTED, list_width - 8, row_height);
+            files_gui->fill_block(list_x + 4, row_y - 3, files_selected, list_width - 8, row_height);
         }
         const bool directory = state.entries[index].type == 1;
-        files_gui->draw_text(directory ? "[D]" : "[F]", list_x + 12, row_y + 3, directory ? FILES_ACCENT : FILES_MUTED);
-        files_gui->draw_text(state.entries[index].name, list_x + 42, row_y + 3, FILES_TEXT);
-        files_gui->draw_text(directory ? "Folder" : "File", list_x + list_width - 90, row_y + 3, FILES_MUTED);
+        files_gui->draw_text(directory ? "[D]" : "[F]", list_x + 12, row_y + 3, directory ? files_accent : files_muted);
+        files_gui->draw_text(state.entries[index].name, list_x + 42, row_y + 3, files_text);
+        files_gui->draw_text(directory ? "Folder" : "File", list_x + list_width - 90, row_y + 3, files_muted);
     }
 
     const int footer_y = y + content_height - 38;
-    files_gui->fill_block(x + 12, footer_y - 6, FILES_SURFACE, content_width - 24, 32);
+    files_gui->fill_block(x + 12, footer_y - 6, files_surface, content_width - 24, 32);
     if (state.preview[0] == '\0')
     {
-        files_gui->draw_text(state.status, x + 22, footer_y + 2, FILES_MUTED);
+        files_gui->draw_text(state.status, x + 22, footer_y + 2, files_muted);
     }
     else
     {
-        files_gui->draw_text("Preview:", x + 22, footer_y + 2, FILES_ACCENT);
+        files_gui->draw_text("Preview:", x + 22, footer_y + 2, files_accent);
         const int preview_x = x + 92;
         const int preview_width = (content_width - 110) / 8;
         int preview_line = 0;
@@ -300,7 +315,7 @@ static void files_draw(napp_window* window)
                 line[preview_column] = '\0';
                 if (line[0] != '\0')
                 {
-                    files_gui->draw_text(line, preview_x, footer_y + 2 + preview_line * 12, FILES_TEXT);
+                    files_gui->draw_text(line, preview_x, footer_y + 2 + preview_line * 12, files_text);
                 }
                 ++preview_line;
                 preview_column = 0;
@@ -318,7 +333,7 @@ static void files_draw(napp_window* window)
         if (preview_line < 2 && preview_column > 0)
         {
             line[preview_column] = '\0';
-            files_gui->draw_text(line, preview_x, footer_y + 2 + preview_line * 12, FILES_TEXT);
+            files_gui->draw_text(line, preview_x, footer_y + 2 + preview_line * 12, files_text);
         }
     }
 }

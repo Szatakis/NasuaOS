@@ -6,13 +6,27 @@ static const napp_api* task_api = nullptr;
 static uint32_t process_scroll = 0;
 static uint32_t visible_rows = 10;
 
-static constexpr uint32_t COLOR_BACKGROUND = 0xFF11151D;
-static constexpr uint32_t COLOR_PANEL = 0xFF1B222D;
-static constexpr uint32_t COLOR_HEADER = 0xFF283240;
-static constexpr uint32_t COLOR_TEXT = 0xFFE1E7EF;
-static constexpr uint32_t COLOR_MUTED = 0xFF9BA8B8;
-static constexpr uint32_t COLOR_ACCENT = 0xFF59E81B;
-static constexpr uint32_t COLOR_RED = 0xFFFF7777;
+static uint32_t color_background = 0xFF11151D;
+static uint32_t color_panel = 0xFF1B222D;
+static uint32_t color_header = 0xFF283240;
+static uint32_t color_text = 0xFFE1E7EF;
+static uint32_t color_muted = 0xFF9BA8B8;
+static uint32_t color_accent = 0xFF59E81B;
+static uint32_t color_red = 0xFFFF7777;
+
+static void update_theme()
+{
+    const bool dark = task_api == nullptr || task_api->abi_version < 19 ||
+        task_api->get_desktop_dark_mode == nullptr ||
+        task_api->get_desktop_dark_mode();
+    color_background = dark ? 0xFF11151D : 0xFFF8FAFC;
+    color_panel = dark ? 0xFF1B222D : 0xFFE9EEF4;
+    color_header = dark ? 0xFF283240 : 0xFFDCE5EF;
+    color_text = dark ? 0xFFE1E7EF : 0xFF202833;
+    color_muted = dark ? 0xFF9BA8B8 : 0xFF687383;
+    color_accent = dark ? 0xFF59E81B : 0xFF287D1D;
+    color_red = dark ? 0xFFFF7777 : 0xFFB42318;
+}
 
 static void append_number(char* output, uint32_t capacity, uint32_t value)
 {
@@ -77,6 +91,7 @@ static void draw_task_manager(napp_window* window)
         return;
     }
 
+    update_theme();
     const int content_y = window->pos_y + window->title_height;
     const int content_height = window->height - window->title_height;
     if (content_height <= 0 || window->width <= 0)
@@ -84,12 +99,12 @@ static void draw_task_manager(napp_window* window)
         return;
     }
 
-    task_api->gui->fill_block(window->pos_x, content_y, COLOR_BACKGROUND, window->width, content_height);
-    task_api->gui->fill_block(window->pos_x + 12, content_y + 10, COLOR_PANEL, window->width - 24, content_height - 22);
+    task_api->gui->fill_block(window->pos_x, content_y, color_background, window->width, content_height);
+    task_api->gui->fill_block(window->pos_x + 12, content_y + 10, color_panel, window->width - 24, content_height - 22);
     const int table_x = window->pos_x + 24;
     const int table_width = window->width - 48;
-    draw_text("PROCESS MANAGER", table_x, content_y + 22, table_width, COLOR_ACCENT);
-    draw_text("Logical system services and application processes", table_x, content_y + 42, table_width, COLOR_MUTED);
+    draw_text("PROCESS MANAGER", table_x, content_y + 22, table_width, color_accent);
+    draw_text("Logical system services and application processes", table_x, content_y + 42, table_width, color_muted);
 
     napp_process_info processes[NAPP_MAX_PROCESSES]{};
     const uint32_t count = task_api->get_processes(processes, NAPP_MAX_PROCESSES);
@@ -121,14 +136,14 @@ static void draw_task_manager(napp_window* window)
         summary[summary_length++] = number[index];
     }
     summary[summary_length] = '\0';
-    draw_text(summary, table_x, content_y + 62, table_width, COLOR_TEXT);
+    draw_text(summary, table_x, content_y + 62, table_width, color_text);
 
     const int table_y = content_y + 88;
-    task_api->gui->fill_block(table_x, table_y, COLOR_HEADER, table_width, 22);
-    draw_text("PID", table_x + 8, table_y + 7, 42, COLOR_MUTED);
-    draw_text("NAME", table_x + 52, table_y + 7, table_width - 250, COLOR_MUTED);
-    draw_text("TYPE", table_x + table_width - 180, table_y + 7, 72, COLOR_MUTED);
-    draw_text("STATE", table_x + table_width - 105, table_y + 7, 96, COLOR_MUTED);
+    task_api->gui->fill_block(table_x, table_y, color_header, table_width, 22);
+    draw_text("PID", table_x + 8, table_y + 7, 42, color_muted);
+    draw_text("NAME", table_x + 52, table_y + 7, table_width - 250, color_muted);
+    draw_text("TYPE", table_x + table_width - 180, table_y + 7, 72, color_muted);
+    draw_text("STATE", table_x + table_width - 105, table_y + 7, 96, color_muted);
 
     const uint32_t available = content_height > 135 ? static_cast<uint32_t>(content_height - 135) / 25 : 1;
     visible_rows = available < 12 ? available : 12;
@@ -143,17 +158,17 @@ static void draw_task_manager(napp_window* window)
         const int row_y = table_y + 22 + static_cast<int>(row * 25);
         if ((row & 1) == 0)
         {
-            task_api->gui->fill_block(table_x, row_y, COLOR_PANEL, table_width, 25);
+            task_api->gui->fill_block(table_x, row_y, color_panel, table_width, 25);
         }
         append_number(number, sizeof(number), process.pid);
-        draw_text(number, table_x + 8, row_y + 8, 42, COLOR_TEXT);
-        draw_text(process.name, table_x + 52, row_y + 8, table_width - 250, COLOR_TEXT);
-        draw_text(process_type_name(process.type), table_x + table_width - 180, row_y + 8, 72, COLOR_MUTED);
+        draw_text(number, table_x + 8, row_y + 8, 42, color_text);
+        draw_text(process.name, table_x + 52, row_y + 8, table_width - 250, color_text);
+        draw_text(process_type_name(process.type), table_x + table_width - 180, row_y + 8, 72, color_muted);
         const bool is_running = process.state == NAPP_PROCESS_RUNNING;
-        draw_text(is_running ? "RUNNING" : "EXITED", table_x + table_width - 105, row_y + 8, 96, is_running ? COLOR_ACCENT : COLOR_RED);
+        draw_text(is_running ? "RUNNING" : "EXITED", table_x + table_width - 105, row_y + 8, 96, is_running ? color_accent : color_red);
     }
 
-    draw_text("J/K or arrows: scroll  |  F5: reset", table_x, content_y + content_height - 24, table_width, COLOR_MUTED);
+    draw_text("J/K or arrows: scroll  |  F5: reset", table_x, content_y + content_height - 24, table_width, color_muted);
 }
 
 static void task_manager_key(napp_window*, char key)

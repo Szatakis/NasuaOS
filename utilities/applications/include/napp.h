@@ -10,7 +10,7 @@
 // napp_api structure.
 
 #define NAPP_MAGIC 0x5050414E // 'N' 'A' 'P' 'P'
-#define NAPP_ABI_VERSION 18
+#define NAPP_ABI_VERSION 19
 #define NAPP_ABI_MIN_VERSION 6
 #define NAPP_NAME_LENGTH 32
 #define NAPP_DESCRIPTION_LENGTH 48
@@ -314,6 +314,10 @@ struct napp_api
     int32_t (*audio_play_poll)(uint32_t job);
     void (*audio_play_stop)(void);
     bool (*audio_set_volume)(uint32_t percent);
+
+    // ABI 19 additions.
+    bool (*get_desktop_dark_mode)(void);
+    bool (*set_desktop_dark_mode)(bool dark);
 };
 
 typedef int (*napp_entry)(const struct napp_api* api);

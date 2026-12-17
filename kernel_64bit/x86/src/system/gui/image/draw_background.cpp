@@ -4,6 +4,8 @@
 #include "drivers/memory/driver.hpp"
 #include "drivers/uart/driver.hpp"
 #include "system/filesystem/fat/fat.hpp"
+#include "system/filesystem/clawfs/clawfs.hpp"
+#include "system/authentication/authentication.hpp"
 #include "system/sysfunc/logger/logger.hpp"
 #include "libs/png/png.hpp"
 
@@ -12,7 +14,7 @@ extern bool rootfs_mounted;
 
 namespace
 {
-    constexpr char WALLPAPER_LIGHT_PATH[] = "/home/user/images/background.png";
+    constexpr char WALLPAPER_LIGHT_PATH[] = "/home/user/images/background_light.png";
     constexpr char WALLPAPER_DARK_PATH[] = "/home/user/images/background_dark.png";
 
     uint32_t* background_buffer = nullptr;
@@ -39,6 +41,17 @@ namespace
 
     bool load_wallpaper()
     {
+        if (background_buffer != nullptr && Gpu::fb != nullptr)
+        {
+            for (size_t y = 0; y < Gpu::fb->height; ++y)
+            {
+                for (size_t x = 0; x < background_pitch; ++x)
+                {
+                    background_buffer[y * background_pitch + x] = COLOR_NASUA_BG;
+                }
+            }
+        }
+
         if (!rootfs_mounted)
         {
             report_wallpaper_error("Root filesystem unavailable; using solid background");
@@ -113,6 +126,76 @@ namespace
         log(INFO, "GUI", "Decoded PNG wallpaper from rootfs");
         return true;
     }
+
+    bool build_settings_path(char* path, size_t capacity)
+    {
+        const char* username = auth_current_username();
+        if (path == nullptr || capacity == 0 || username == nullptr)
+        {
+            return false;
+        }
+
+        constexpr char prefix[] = "/home/";
+        constexpr char suffix[] = "/settings.cfg";
+        size_t index = 0;
+        for (size_t i = 0; prefix[i] != '\0'; ++i)
+        {
+            if (index + 1 >= capacity)
+            {
+                return false;
+            }
+            path[index++] = prefix[i];
+        }
+        for (size_t i = 0; username[i] != '\0'; ++i)
+        {
+            if (index + sizeof(suffix) >= capacity || username[i] == '/' || username[i] == '\\')
+            {
+                return false;
+            }
+            path[index++] = username[i];
+        }
+        for (size_t i = 0; suffix[i] != '\0'; ++i)
+        {
+            if (index + 1 >= capacity)
+            {
+                return false;
+            }
+            path[index++] = suffix[i];
+        }
+        path[index] = '\0';
+        return true;
+    }
+
+    bool persist_desktop_settings()
+    {
+        char path[96];
+        if (!build_settings_path(path, sizeof(path)))
+        {
+            return false;
+        }
+        const char* contents = desktop_dark_mode ? "theme=dark\n" : "theme=light\n";
+        const uint32_t length = desktop_dark_mode ? 11 : 12;
+        if (!clawfs_write_file(path, contents, length))
+        {
+            report_wallpaper_error("Unable to save desktop theme preference");
+            return false;
+        }
+        return true;
+    }
+
+    bool matches_setting(const char* contents, uint32_t length,
+                         const char* expected, uint32_t expected_length)
+    {
+        for (uint32_t i = 0; i < expected_length; ++i)
+        {
+            if (contents[i] != expected[i])
+            {
+                return false;
+            }
+        }
+        return length == expected_length ||
+            (length == expected_length + 1 && contents[expected_length] == '\n');
+    }
 }
 
 size_t bar_h = 36;
@@ -120,14 +203,53 @@ size_t bar_h_scaled = 0;
 
 bool desktop_dark_mode = true;
 
-void set_desktop_dark_mode(bool dark)
+bool set_desktop_dark_mode(bool dark)
 {
-    if (dark == desktop_dark_mode)
+    const bool changed = dark != desktop_dark_mode;
+    desktop_dark_mode = dark;
+    set_gui_theme_colors(dark);
+    if (changed && background_buffer != nullptr && Gpu::fb != nullptr)
+    {
+        load_wallpaper();
+    }
+    return persist_desktop_settings();
+}
+
+void load_desktop_settings()
+{
+    char path[96];
+    if (!build_settings_path(path, sizeof(path)))
     {
         return;
     }
+
+    char contents[32] = {};
+    uint32_t length = 0;
+    if (!clawfs_read_file(path, contents, sizeof(contents) - 1, &length) ||
+        length >= sizeof(contents))
+    {
+        return;
+    }
+    contents[length] = '\0';
+
+    bool dark = desktop_dark_mode;
+    if (matches_setting(contents, length, "theme=light", 11))
+    {
+        dark = false;
+    }
+    else if (matches_setting(contents, length, "theme=dark", 10))
+    {
+        dark = true;
+    }
+    else
+    {
+        return;
+    }
+
+    const bool changed = dark != desktop_dark_mode;
     desktop_dark_mode = dark;
-    if (background_buffer != nullptr && Gpu::fb != nullptr)
+    set_gui_theme_colors(dark);
+    if (changed && background_buffer != nullptr && Gpu::fb != nullptr)
     {
         load_wallpaper();
     }
@@ -140,6 +262,7 @@ void image_init()
         return;
     }
     initialized = true;
+    set_gui_theme_colors(desktop_dark_mode);
 
     if (Gpu::fb == nullptr)
     {
@@ -191,7 +314,7 @@ void image_init()
 
 void draw_background()
 {
-    if (Gpu::fb == nullptr || background_buffer == nullptr)
+    if (Gpu::fb == nullptr)
     {
         return;
     }
@@ -199,6 +322,11 @@ void draw_background()
     uint32_t* backbuffer = Gpu::get_backbuffer();
     if (backbuffer == nullptr)
     {
+        return;
+    }
+    if (background_buffer == nullptr)
+    {
+        Gpu::clear_screen(COLOR_NASUA_BG);
         return;
     }
 

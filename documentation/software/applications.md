@@ -10,15 +10,20 @@ window and system APIs. They can be opened from Start or launched with
 
 ### settings
 
-Displays system information, framebuffer resolution, appearance notes, and
-NasuaOS version details. System information is obtained through the NAPP API.
+Displays system information, framebuffer resolution, renderer details, and
+NasuaOS version information. The Appearance page switches between light and
+dark desktop themes immediately and saves the choice per user on ClawFS. The
+Display & Performance page identifies the current software framebuffer renderer;
+the desktop avoids an extra full-screen clear before repainting the background.
+Hardware-accelerated rendering is not available yet.
 
 Source: `utilities/applications/settings/src/settings.cpp`.
 
 ### terminal
 
 An in-window shell terminal. It runs commands via `execute_command` and captures
-their output with `set_print_redirect`. Use Up/Down to scroll and F5 to clear.
+their output with `set_print_redirect`. Its background, text, cursor, and output
+colors follow the active desktop theme. Use Up/Down to scroll and F5 to clear.
 
 Source: `utilities/applications/terminal/src/terminal.cpp`.
 
@@ -31,7 +36,8 @@ Use `j`/`s` or `k`/`w` to scroll the process list. System components are shown
 as logical processes; applications and commands are tracked as they start and
 exit. The list refreshes automatically. The x86_64 kernel has a round-robin
 scheduler for kernel tasks, but this list remains process bookkeeping and does
-not imply that applications are separately scheduled or isolated.
+not imply that applications are separately scheduled or isolated. Its colors
+follow the active desktop theme.
 
 Source: `utilities/applications/task_manager/src/task_manager.cpp`.
 
@@ -55,7 +61,8 @@ Use the sidebar to jump to Home, Documents, Downloads, or the filesystem root.
 Double-click a folder to open it, use Up or Backspace to go to its parent, and
 select a text file to preview its contents. F5 refreshes the current folder;
 `j`/`s` and `k`/`w` move the selection, and Enter opens the selected folder.
-The preview displays up to 1 KB of a file.
+The preview displays up to 1 KB of a file. Its colors follow the active desktop
+theme.
 
 ```
 user@nasua-os:/home> bootapp --app file_explorer
@@ -76,7 +83,9 @@ Enter an `http://` or `https://` URL or a local path such as
 `/home/user/page.html` in the address field and press Enter. HTTPS uses TLS 1.2
 and verifies the server certificate; it requires a valid RTC date and a CPU
 with RDRAND. A bare domain such as `google.com` is opened over HTTPS.
-Click links to navigate to other web pages or relative local HTML files.
+Click links to navigate to other web pages or relative local HTML files. The
+browser toolbar follows the active desktop theme; page styling remains
+controlled by the page's HTML and CSS.
 Use `j`/`k` or Page Up/Page Down to scroll, and `e` to edit the address. The
 renderer supports linked stylesheets (up to eight per page), embedded
 `<style>` rules, and inline `style` attributes. Linked stylesheets can be loaded
@@ -131,7 +140,8 @@ user@nasua-os:/home> bootapp --app WebBrowser
 
 ### suaedit
 
-A text editor with an integrated terminal panel.
+A text editor with an integrated terminal panel. Its editor chrome and
+integrated terminal colors follow the active desktop theme.
 
 |   Property  | Value                                                      |
 |-------------|------------------------------------------------------------|

@@ -9,6 +9,7 @@
 #include "drivers/memory/driver.hpp"
 #include "system/applications/napp/napp.hpp"
 #include "system/filesystem/clawfs/clawfs.hpp"
+#include "system/gui/gui.hpp"
 #include "system/sysfunc/rand/rand.hpp"
 #include "system/vars/info_vars/info_vars.hpp"
 #include "libs/libc/libc.hpp"
@@ -928,6 +929,7 @@ namespace
         active_account_index = static_cast<int>(index);
         strcpy(user_name, accounts[index].name);
         current_user_valid = true;
+        load_desktop_settings();
         strcpy(current_path, "/home");
         napp_set_current_path(current_path);
         screen_mode = SCREEN_HIDDEN;
@@ -2108,14 +2110,8 @@ bool auth_check_path_permission(const char* path, bool write)
 
     if (path_is_within(path, "/home") && strcmp(path, "/home") != 0)
     {
-        const char* owner = path + 6;
-        size_t owner_length = 0;
-        while (owner[owner_length] != '\0' && owner[owner_length] != '/')
-        {
-            ++owner_length;
-        }
-        return owner_length == strlen(user_name) &&
-            strncmp(owner, user_name, owner_length);
+        const char* owner = home_directory_owner(path);
+        return owner != nullptr && strcmp(owner, user_name) == 0;
     }
 
     if (write)

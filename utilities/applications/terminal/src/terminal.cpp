@@ -31,10 +31,46 @@ struct terminal_state
 };
 
 static terminal_state terminal{};
-static constexpr uint32_t COLOR_BACKGROUND = 0xFF11151D;
-static constexpr uint32_t COLOR_TEXT = 0xFFE1E7EF;
-static constexpr uint32_t COLOR_ACCENT = 0xFF59E81B;
-static constexpr uint32_t COLOR_CURSOR = 0xFF70C8FF;
+
+static bool terminal_dark_theme()
+{
+    return terminal_api == nullptr || terminal_api->abi_version < 19 ||
+        terminal_api->get_desktop_dark_mode == nullptr ||
+        terminal_api->get_desktop_dark_mode();
+}
+
+static uint32_t terminal_background_color(bool dark)
+{
+    return dark ? 0xFF11151D : 0xFFF8FAFC;
+}
+
+static uint32_t terminal_text_color(bool dark)
+{
+    return dark ? 0xFFE1E7EF : 0xFF202833;
+}
+
+static uint32_t terminal_cursor_color(bool dark)
+{
+    return dark ? 0xFF70C8FF : 0xFF2563EB;
+}
+
+static uint32_t terminal_output_color(uint32_t color, bool dark)
+{
+    if (dark)
+    {
+        return color;
+    }
+
+    if (color == 0xFFFFFFFF)
+    {
+        return terminal_text_color(false);
+    }
+
+    const uint32_t red = ((color >> 16) & 0xFF) * 2 / 3;
+    const uint32_t green = ((color >> 8) & 0xFF) * 2 / 3;
+    const uint32_t blue = (color & 0xFF) * 2 / 3;
+    return 0xFF000000 | (red << 16) | (green << 8) | blue;
+}
 
 static uint32_t output_visual_line_count(uint32_t characters_per_line)
 {
@@ -276,7 +312,7 @@ static void terminal_write_char_colored(char character, uint32_t color)
 
 static void terminal_write_char(char character)
 {
-    terminal_write_char_colored(character, COLOR_TEXT);
+    terminal_write_char_colored(character, terminal_text_color(terminal_dark_theme()));
 }
 
 static void terminal_write_string(const char* text)
@@ -304,7 +340,10 @@ static void draw_terminal(napp_window* window)
     {
         return;
     }
-    terminal_api->gui->fill_block(window->pos_x, content_y, COLOR_BACKGROUND, window->width, content_height);
+    const bool dark = terminal_dark_theme();
+    const uint32_t background = terminal_background_color(dark);
+    const uint32_t text_color = terminal_text_color(dark);
+    terminal_api->gui->fill_block(window->pos_x, content_y, background, window->width, content_height);
 
     const int left = window->pos_x + 10;
     const int width = window->width - 20;
@@ -334,7 +373,7 @@ static void draw_terminal(napp_window* window)
     const int prompt_y = content_y + content_height - prompt_area_height;
     terminal.visible_output_lines = prompt_y > content_y + 30 ? static_cast<uint32_t>((prompt_y - (content_y + 30)) / LINE_HEIGHT) : 0;
 
-    terminal_api->gui->fill_block(left, prompt_y, COLOR_BACKGROUND, width, prompt_area_height);
+    terminal_api->gui->fill_block(left, prompt_y, background, width, prompt_area_height);
     for (uint32_t line = 0; line < prompt_lines; ++line)
     {
         const uint32_t start = line * terminal.characters_per_line;
@@ -349,7 +388,7 @@ static void draw_terminal(napp_window* window)
             prompt_line[index] = prompt[start + index];
         }
         prompt_line[length] = '\0';
-        terminal_api->gui->draw_text(prompt_line, left, prompt_y + static_cast<int>(line * LINE_HEIGHT), COLOR_TEXT);
+        terminal_api->gui->draw_text(prompt_line, left, prompt_y + static_cast<int>(line * LINE_HEIGHT), text_color);
     }
 
     if (terminal_api->get_ticks == nullptr ||
@@ -360,7 +399,7 @@ static void draw_terminal(napp_window* window)
         terminal_api->gui->fill_block(
             left + static_cast<int>(cursor_column * CHARACTER_WIDTH),
             prompt_y + static_cast<int>(cursor_row * LINE_HEIGHT) - 2,
-            COLOR_CURSOR, 2, 12);
+            terminal_cursor_color(dark), 2, 12);
     }
 
     const uint32_t max_scroll = maximum_scroll_offset();
@@ -394,10 +433,11 @@ static void draw_terminal(napp_window* window)
                     uint32_t run_start = 0;
                     while (run_start < chunk_length)
                     {
-                        const uint32_t color = terminal.output_colors[line][start + run_start];
+                        const uint32_t color = terminal_output_color(
+                            terminal.output_colors[line][start + run_start], dark);
                         uint32_t run_end = run_start + 1;
                         while (run_end < chunk_length &&
-                            terminal.output_colors[line][start + run_end] == color)
+                            terminal_output_color(terminal.output_colors[line][start + run_end], dark) == color)
                         {
                             ++run_end;
                         }

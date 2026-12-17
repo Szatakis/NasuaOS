@@ -16,12 +16,12 @@ NAPP_APPLICATION("WebBrowser", "HTML and CSS web browser", true, {}, false, "Uti
 #define BROWSER_MAX_BOXES 512
 #define BROWSER_MAX_DOM_NODES 2048
 
-static constexpr uint32_t BROWSER_BACKGROUND = 0xFF11151D;
-static constexpr uint32_t BROWSER_SURFACE = 0xFF1B222D;
-static constexpr uint32_t BROWSER_INPUT = 0xFF283240;
-static constexpr uint32_t BROWSER_TEXT = 0xFFE1E7EF;
-static constexpr uint32_t BROWSER_MUTED = 0xFF9BA8B8;
-static constexpr uint32_t BROWSER_ACCENT = 0xFF59E81B;
+static uint32_t BROWSER_BACKGROUND = 0xFF11151D;
+static uint32_t BROWSER_SURFACE = 0xFF1B222D;
+static uint32_t BROWSER_INPUT = 0xFF283240;
+static uint32_t BROWSER_TEXT = 0xFFE1E7EF;
+static uint32_t BROWSER_MUTED = 0xFF9BA8B8;
+static uint32_t BROWSER_ACCENT = 0xFF59E81B;
 static constexpr uint32_t BROWSER_NO_BACKGROUND = 0;
 
 enum browser_style_flags
@@ -270,6 +270,58 @@ static char browser_status_text[64];
 static const char* browser_status = "Enter an http:// URL or a local ClawFS file path";
 static uint32_t browser_status_color = BROWSER_MUTED;
 static uint32_t browser_page_background = BROWSER_BACKGROUND;
+static bool browser_theme_dark = true;
+static bool browser_theme_initialized = false;
+
+static void browser_update_theme()
+{
+    const bool dark = browser_api == nullptr || browser_api->abi_version < 19 ||
+        browser_api->get_desktop_dark_mode == nullptr ||
+        browser_api->get_desktop_dark_mode();
+    if (browser_theme_initialized && dark == browser_theme_dark)
+    {
+        return;
+    }
+
+    const uint32_t previous_background = BROWSER_BACKGROUND;
+    const uint32_t previous_text = BROWSER_TEXT;
+    const uint32_t previous_muted = BROWSER_MUTED;
+    const uint32_t previous_accent = BROWSER_ACCENT;
+    BROWSER_BACKGROUND = dark ? 0xFF11151D : 0xFFF8FAFC;
+    BROWSER_SURFACE = dark ? 0xFF1B222D : 0xFFE9EEF4;
+    BROWSER_INPUT = dark ? 0xFF283240 : 0xFFE1E7EF;
+    BROWSER_TEXT = dark ? 0xFFE1E7EF : 0xFF202833;
+    BROWSER_MUTED = dark ? 0xFF9BA8B8 : 0xFF687383;
+    BROWSER_ACCENT = dark ? 0xFF59E81B : 0xFF287D1D;
+
+    if (browser_page_background == previous_background)
+    {
+        browser_page_background = BROWSER_BACKGROUND;
+    }
+    if (browser_status_color == previous_muted)
+    {
+        browser_status_color = BROWSER_MUTED;
+    }
+    else if (browser_status_color == previous_accent)
+    {
+        browser_status_color = BROWSER_ACCENT;
+    }
+    for (int index = 0; index < browser_document_length; ++index)
+    {
+        if (browser_document_colors != nullptr &&
+            browser_document_colors[index] == previous_text)
+        {
+            browser_document_colors[index] = BROWSER_TEXT;
+        }
+        if (browser_document_borders != nullptr &&
+            browser_document_borders[index] == previous_text)
+        {
+            browser_document_borders[index] = BROWSER_TEXT;
+        }
+    }
+    browser_theme_dark = dark;
+    browser_theme_initialized = true;
+}
 
 static void browser_release_page_buffers()
 {
@@ -5476,6 +5528,7 @@ static bool browser_load_page(int redirects = 0)
 
 static void browser_draw(napp_window* window)
 {
+    browser_update_theme();
     const int left = window->pos_x + 10;
     const int content_top = window->pos_y + window->title_height;
     const int toolbar_y = content_top + 8;
@@ -5922,6 +5975,7 @@ int _start(const napp_api* api)
 
     browser_api = api;
     browser_gui = api->gui;
+    browser_update_theme();
     if (!browser_allocate_page_buffers())
     {
         browser_status = "Not enough memory for browser page buffers";

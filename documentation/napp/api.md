@@ -50,7 +50,7 @@ struct napp_api
 ```
 
 The full structure is defined in `utilities/applications/include/napp.h`.
-ABI 13 is the current NAPP format. ABI 11 added colored output redirection at
+ABI 19 is the current NAPP format. ABI 11 added colored output redirection at
 the end of the structure. ABI 10 added process snapshots and system
 information; earlier ABI layouts retain their existing field offsets.
 
@@ -82,7 +82,7 @@ struct napp_system_info
 
 | Field        | Signature                | Description                                      |
 |--------------|--------------------------|--------------------------------------------------|
-| `abi_version`| `uint32_t`               | NAPP ABI version (currently 13)                  |
+| `abi_version`| `uint32_t`               | NAPP ABI version (currently 19)                  |
 | `argc`       | `int`                    | Number of command-line arguments                 |
 | `argv`       | `char**`                 | Array of argument strings (`argv[0]` = app name) |
 | `print`      | `void (*)(const char*)`  | Print a string to the terminal/log               |
@@ -378,6 +378,14 @@ int _start(const napp_api* api)
     return 0;
 }
 ```
+
+### Desktop theme (ABI 19)
+
+`get_desktop_dark_mode()` returns whether the active desktop theme is dark.
+`set_desktop_dark_mode(dark)` applies the light or dark theme immediately and
+saves it for the authenticated user on ClawFS. It returns false when the
+preference cannot be persisted (for example, when ClawFS is unavailable or
+read-only); the theme still changes for the current session.
 
 ## Error Handling
 

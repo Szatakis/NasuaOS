@@ -6,9 +6,9 @@ NasuaOS organizes files across two layers: the **ISO rootfs** (FAT filesystem, r
 
 The ISO rootfs is a FAT16 filesystem image (`rootfs.img`) built from `utilities/rootfs/dir/`. It contains the base system files that are always available.
 
-The rootfs includes `background.png` and `background_dark.png` in
-`/home/user/images`. The desktop decodes `background_dark.png` from the rootfs
-with the shared C++ PNG library.
+The rootfs includes `background_light.png` and `background_dark.png` in
+`/home/user/images`. The desktop decodes the wallpaper matching the active
+theme from the rootfs with the shared C++ PNG library.
 
 ```
 /

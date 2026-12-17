@@ -411,19 +411,34 @@ static int terminal_output_count = 0;
 static int terminal_scroll_offset = 0;
 
 // Color scheme
-static const uint32_t COLOR_MENU_BAR        = 0xFF323233;
-static const uint32_t COLOR_ACTIVITY_BAR    = 0xFF333333;
-static const uint32_t COLOR_SIDE_BAR        = 0xFF252526;
-static const uint32_t COLOR_EDITOR_BG       = 0xFF1E1E1E;
-static const uint32_t COLOR_EDITOR_TAB      = 0xFF2D2D2D;
-static const uint32_t COLOR_SEPARATOR       = 0xFF3C3C3D;
-static const uint32_t COLOR_HIGHLIGHT       = 0xFF007ACC;
+static uint32_t COLOR_MENU_BAR        = 0xFF323233;
+static uint32_t COLOR_ACTIVITY_BAR    = 0xFF333333;
+static uint32_t COLOR_SIDE_BAR        = 0xFF252526;
+static uint32_t COLOR_EDITOR_BG       = 0xFF1E1E1E;
+static uint32_t COLOR_EDITOR_TAB      = 0xFF2D2D2D;
+static uint32_t COLOR_SEPARATOR       = 0xFF3C3C3D;
+static uint32_t COLOR_HIGHLIGHT       = 0xFF007ACC;
 
 // Text colors
-static const uint32_t COLOR_TEXT_WHITE      = 0xFFFFFFFF;
-static const uint32_t COLOR_TEXT_NORMAL     = 0xFFCCCCCC;
-static const uint32_t COLOR_TEXT_DIM        = 0xFF858585;
+static uint32_t COLOR_TEXT_WHITE      = 0xFFFFFFFF;
+static uint32_t COLOR_TEXT_NORMAL     = 0xFFCCCCCC;
+static uint32_t COLOR_TEXT_DIM        = 0xFF858585;
 
+static void update_editor_theme()
+{
+    const bool dark = api == nullptr || api->abi_version < 19 ||
+        api->get_desktop_dark_mode == nullptr || api->get_desktop_dark_mode();
+    COLOR_MENU_BAR = dark ? 0xFF323233 : 0xFFE9EEF4;
+    COLOR_ACTIVITY_BAR = dark ? 0xFF333333 : 0xFFDCE3EB;
+    COLOR_SIDE_BAR = dark ? 0xFF252526 : 0xFFF1F4F8;
+    COLOR_EDITOR_BG = dark ? 0xFF1E1E1E : 0xFFFFFFFF;
+    COLOR_EDITOR_TAB = dark ? 0xFF2D2D2D : 0xFFE4EAF1;
+    COLOR_SEPARATOR = dark ? 0xFF3C3C3D : 0xFFC4CEDA;
+    COLOR_HIGHLIGHT = dark ? 0xFF007ACC : 0xFF2563EB;
+    COLOR_TEXT_WHITE = dark ? 0xFFFFFFFF : 0xFF202833;
+    COLOR_TEXT_NORMAL = dark ? 0xFFCCCCCC : 0xFF3A4655;
+    COLOR_TEXT_DIM = dark ? 0xFF858585 : 0xFF687383;
+}
 
 // Helper functions for drawing
 static void draw_rect_outline(int x, int y, int w, int h, uint32_t color)
@@ -447,6 +462,7 @@ static void draw_suaedit(napp_window* win)
         return;
     }
 
+    update_editor_theme();
     const int window_x = win->pos_x;
     const int window_y = win->pos_y;
     const int window_w = win->width;
@@ -828,10 +844,10 @@ static void draw_suaedit(napp_window* win)
     if (terminal_panel_visible && terminal_panel_h_local > 0 && editor_w > 0)
     {
         int terminal_y = middle_y + editor_h;
-        gui->fill_block(editor_x, terminal_y, 0xFF1E1E1E, editor_w, terminal_panel_h_local);
+        gui->fill_block(editor_x, terminal_y, COLOR_EDITOR_BG, editor_w, terminal_panel_h_local);
         
         // Terminal panel header
-        gui->fill_block(editor_x, terminal_y, 0xFF252526, editor_w, 24);
+        gui->fill_block(editor_x, terminal_y, COLOR_EDITOR_TAB, editor_w, 24);
         gui->draw_text("TERMINAL", editor_x + 8, terminal_y + 8, COLOR_TEXT_WHITE);
         
         // Terminal content area
