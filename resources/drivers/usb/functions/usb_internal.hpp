@@ -5,12 +5,13 @@
 
 #include "drivers/memory/driver.hpp"
 #include "drivers/timer/driver.hpp"
+#include "drivers/uart/driver.hpp"
 
 namespace Usb::Internal
 {
     constexpr int MAX_CONTROLLERS = 8;
     constexpr uint64_t DMA_LIMIT_32 = 0x100000000ULL;
-    constexpr uint64_t MMIO_WINDOW_BASE = 0xFFFFC00000000000ULL;
+    constexpr uint64_t MMIO_WINDOW_BASE = 0xFFFFB00000000000ULL;
     constexpr uint64_t MMIO_WINDOW_SIZE = 0x100000ULL;
 
     inline bool allocate_dma_page(uint64_t& physical, void*& virtual_address)
@@ -46,16 +47,22 @@ namespace Usb::Internal
         }
 
         const uint64_t virtual_base =
-            MMIO_WINDOW_BASE + next_window++ * MMIO_WINDOW_SIZE;
+            MMIO_WINDOW_BASE + next_window * MMIO_WINDOW_SIZE;
         uint64_t mapped_pages = 0;
         for (; mapped_pages < page_count; ++mapped_pages)
         {
             const uint64_t page_offset = mapped_pages * Memory::PAGE_SIZE;
+            const uint64_t virtual_page = virtual_base + page_offset;
+            const uint64_t physical_page_to_map = physical_page + page_offset;
             if (!Memory::vmm::map_page(
-                    virtual_base + page_offset, physical_page + page_offset,
-                    Memory::vmm::PAGE_WRITE | Memory::vmm::PAGE_NX |
-                        Memory::vmm::PAGE_PWT | Memory::vmm::PAGE_PCD))
+                    virtual_page, physical_page_to_map,
+                    Memory::vmm::PAGE_WRITE))
             {
+                Uart::puts("[USB MMIO] map failed: virtual ");
+                Uart::puthex(virtual_page);
+                Uart::puts(" physical ");
+                Uart::puthex(physical_page_to_map);
+                Uart::puts("\n");
                 while (mapped_pages != 0)
                 {
                     --mapped_pages;
@@ -65,6 +72,14 @@ namespace Usb::Internal
                 return nullptr;
             }
         }
+        ++next_window;
+        Uart::puts("[USB MMIO] mapped physical ");
+        Uart::puthex(physical_page);
+        Uart::puts(" to virtual ");
+        Uart::puthex(virtual_base);
+        Uart::puts(" (pages ");
+        Uart::puthex(page_count);
+        Uart::puts(")\n");
         return reinterpret_cast<volatile uint8_t*>(virtual_base + offset);
     }
 

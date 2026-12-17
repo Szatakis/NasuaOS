@@ -227,7 +227,13 @@ namespace Ohci
         }
 
         Pci::enable_device(device);
-        volatile uint8_t* registers = Usb::Internal::mmio_address(mmio_phys);
+        volatile uint8_t* registers =
+            Usb::Internal::mmio_address(mmio_phys, 0x10000);
+        if (registers == nullptr)
+        {
+            Uart::puts("[OHCI] Could not map MMIO registers\n");
+            return false;
+        }
         if (read32(registers, 0x00) == 0xFFFFFFFF)
         {
             Uart::puts("[OHCI] MMIO registers are not accessible\n");

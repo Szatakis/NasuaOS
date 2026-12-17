@@ -251,6 +251,7 @@ extern "C" void kmain()
     {
         Network::poll();
         Usb::poll();
+        asm volatile("hlt");
 
         while (inb(0x64) & 1) 
         {

@@ -29,17 +29,20 @@ The PS/2 controller access, Set 1 scancode translation, modifier state, and poll
 
 ## USB Host Controllers and HID
 
-The x86_64 kernel discovers PCI UHCI, OHCI, EHCI, and xHCI controllers and
-provides bounded control and interrupt-IN transfers, root-port reset/debounce,
-USB enumeration, and boot-protocol HID keyboard and mouse input. UHCI/OHCI
-handle low/full-speed devices, EHCI handles high-speed devices and hands
-full/low-speed ports to companion controllers, and xHCI handles devices
-reported on its root ports. HID reports are dispatched into the existing
-keyboard and mouse input paths; PS/2 input remains available.
+The x86_64 kernel discovers PCI UHCI, OHCI, EHCI, and xHCI controllers. It
+contains bounded control and interrupt-IN transfer code, root-port reset and
+debounce handling, shared descriptor enumeration, and boot-protocol HID keyboard
+and mouse report handlers that dispatch to the existing input paths. UHCI/OHCI
+cover low/full-speed devices, EHCI handles high-speed devices and companion
+ports, and xHCI covers devices reported on root ports.
 
-This is not universal USB-device support: hubs, storage, vendor-specific
-classes, and non-boot HID report-descriptor parsing are not implemented.
-Polling and timeout granularity currently follows the 100 Hz kernel PIT tick.
+UHCI, EHCI, and xHCI controller bring-up is QEMU-validated. The emulated
+boot keyboard and boot mouse are discovered and configured through the shared
+USB HID path, but end-to-end report polling and physical-PC input remain under
+validation. This is not universal USB-device
+support: hubs, storage, vendor-specific classes, and non-boot HID report parsing
+are not implemented. Polling and timeout granularity follow the 100 Hz kernel
+PIT tick.
 The host tests and x86_64 kernel build cover software behavior, but physical
 PC/controller compatibility has not yet been validated on real hardware.
 
@@ -226,10 +229,10 @@ uses bounded reset waits, and polls root-port connection changes with
 debounce/reset handling. Boot-protocol keyboard and mouse report handlers map
 input into the existing keyboard and mouse paths.
 
-The USB device-enumeration and endpoint-transfer path is not yet connected to
-those report handlers. Therefore this code currently verifies controller
-bring-up and boot-HID report processing in isolation; it does not yet provide
-end-to-end USB keyboard or mouse support on physical PCs.
+The 48-bit PCI MMIO mapping path is still under validation. A QEMU run found
+UHCI and xHCI, but xHCI did not start and no USB keyboard or mouse reports were
+enumerated or received. Physical-PC and end-to-end USB HID support remain
+untested.
 
 ### Keyboard
 

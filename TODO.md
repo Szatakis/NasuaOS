@@ -92,10 +92,13 @@ implemented; unchecked items are not complete.
 
 ## Problem and approach
 
-An x86_64 USB implementation is in progress: controller initialization,
-transfers, shared enumeration, and boot-HID keyboard/mouse handling have been
-added, but a QEMU run currently page-faults during xHCI initialization. Fix
-that blocker and verify the full path before marking this work complete.
+An x86_64 USB implementation is in progress: controller discovery,
+bounded transfer code, shared enumeration, and boot-HID keyboard/mouse handlers
+exist, but end-to-end input has not been verified in QEMU or on physical PCs.
+A QEMU run starts UHCI, EHCI, and xHCI and enumerates an emulated boot
+keyboard and boot mouse, but real keyboard/mouse input is not yet confirmed.
+Finish transfer polling and retain physical-PC compatibility claims only after
+hardware testing.
 
 The initial scope is x86_64 PCs and HID keyboards and mice. It does not promise
 support for every USB device class or every vendor-specific device, and a
@@ -121,9 +124,9 @@ physical-PC compatibility claim must be limited to hardware actually tested.
   edits while working on the USB code.
 - The host tests passed, and the x86_64 kernel/ISO built before the latest
   partial MMIO-mapping edit. Re-run all validation after completing that fix.
-- The latest QEMU run found UHCI and xHCI; UHCI started, then the kernel
-  page-faulted in `Xhci::init` while reading the xHCI BAR. No HID enumeration
-  or physical-PC behavior has been verified.
+- The latest QEMU run found UHCI, EHCI, and xHCI. UHCI, EHCI, and xHCI all
+  started, `USB` reported three active host controllers, and QEMU enumerated
+  both a boot keyboard and a boot mouse. No real-PC behavior has been verified.
 - USB reports have been wired to the existing keyboard and mouse paths.
   Verify PS/2 fallback and input-state cleanup on disconnect during QEMU tests.
 - Controller reset, BIOS/OS ownership, port reset, transfer completion, and

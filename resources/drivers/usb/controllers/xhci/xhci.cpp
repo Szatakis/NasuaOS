@@ -851,10 +851,15 @@ namespace Xhci
         }
         Device& device = controller->devices[port];
         if (!device.active || !device.addressed || device.address != address ||
-            device.speed != xhci_speed(speed) ||
-            !configure_interrupt_endpoint(*controller, device, endpoint,
+            device.speed != xhci_speed(speed))
+        {
+            Uart::puts("[XHCI] Interrupt device state mismatch\n");
+            return false;
+        }
+        if (!configure_interrupt_endpoint(*controller, device, endpoint,
                                           max_packet_size, interval, timeout_ms))
         {
+            Uart::puts("[XHCI] Interrupt endpoint configuration failed\n");
             return false;
         }
 
@@ -877,6 +882,7 @@ namespace Xhci
                              device.interrupt_cycle[endpoint_id], &normal, 1, endpoint_id,
                              timeout_ms, completion, completion_phys))
         {
+            Uart::puts("[XHCI] Interrupt transfer timed out or failed\n");
             return false;
         }
         const uint32_t residual = completion.status & 0x00FFFFFFu;
@@ -977,7 +983,16 @@ namespace Xhci
         }
 
         Pci::enable_device(device);
-        volatile uint8_t* registers = Usb::Internal::mmio_address(mmio_phys);
+        Uart::puts("[XHCI] MMIO physical base: ");
+        Uart::puthex(mmio_phys);
+        Uart::puts("\n");
+        volatile uint8_t* registers =
+            Usb::Internal::mmio_address(mmio_phys, 0x10000);
+        if (registers == nullptr)
+        {
+            Uart::puts("[XHCI] Could not map MMIO registers\n");
+            return false;
+        }
         const uint8_t capability_length = registers[0];
         if (capability_length < 0x20 || capability_length > 0x80)
         {

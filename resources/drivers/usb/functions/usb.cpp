@@ -454,6 +454,9 @@ namespace Usb
             }
             active_controllers[active_controller_count++] = *device;
         }
+        Uart::puts("[USB] Active host controllers: ");
+        Uart::puthex(active_controller_count);
+        Uart::puts("\n");
     }
 
     bool notify_port_change(const Pci::DeviceInfo& controller, uint8_t port,
@@ -554,11 +557,17 @@ namespace Usb
 
                 if (endpoint.endpoint.protocol == 1)
                 {
-                    handle_boot_keyboard_report(endpoint.device_slot, report, actual_length);
+                    if (handle_boot_keyboard_report(endpoint.device_slot, report, actual_length))
+                    {
+                        Uart::puts("[USB HID] Keyboard report received\n");
+                    }
                 }
                 else if (endpoint.endpoint.protocol == 2)
                 {
-                    handle_boot_mouse_report(endpoint.device_slot, report, actual_length);
+                    if (handle_boot_mouse_report(endpoint.device_slot, report, actual_length))
+                    {
+                        Uart::puts("[USB HID] Mouse report received\n");
+                    }
                 }
             }
         }

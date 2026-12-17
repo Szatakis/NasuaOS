@@ -4,7 +4,7 @@ namespace Memory
 {
     namespace vmm 
     {
-        static constexpr uint64_t PAGE_ADDRESS_MASK = 0x000FFFFFFFFFF000ULL;
+        static constexpr uint64_t PAGE_ADDRESS_MASK = 0x0000FFFFFFFFF000ULL;
         static constexpr uint64_t PAGE_LARGE = 1ULL << 7;
         static uint64_t* pml4 = nullptr;
 
@@ -170,11 +170,25 @@ namespace Memory
         {
             constexpr uint64_t allowed_flags =
                 PAGE_WRITE | PAGE_PWT | PAGE_PCD | PAGE_NX;
-            if (pml4 == nullptr || !is_canonical(virt) ||
-                (virt & (Memory::PAGE_SIZE - 1)) != 0 ||
+            if (pml4 == nullptr)
+            {
+                Uart::puts("[VMM] map_page: PML4 not initialized\n");
+                return false;
+            }
+            if (!is_canonical(virt))
+            {
+                Uart::puts("[VMM] map_page: virtual address is not canonical\n");
+                return false;
+            }
+            if ((virt & (Memory::PAGE_SIZE - 1)) != 0 ||
                 phys == 0 || (phys & (Memory::PAGE_SIZE - 1)) != 0 ||
                 (phys & ~PAGE_ADDRESS_MASK) != 0 || (flags & ~allowed_flags) != 0)
             {
+                Uart::puts("[VMM] map_page: invalid address or flags\n");
+                Uart::puts("[VMM] virtual "); Uart::puthex(virt);
+                Uart::puts(" physical "); Uart::puthex(phys);
+                Uart::puts(" flags "); Uart::puthex(flags);
+                Uart::puts("\n");
                 return false;
             }
 
@@ -214,6 +228,9 @@ namespace Memory
                 pdpt = create_table();
                 if (pdpt == nullptr)
                 {
+                    Uart::puts("[VMM] MMIO mapping could not allocate PDPT at ");
+                    Uart::puthex(virt);
+                    Uart::puts("\n");
                     return false;
                 }
                 created_pdpt = true;
@@ -231,6 +248,9 @@ namespace Memory
                 pd = create_table();
                 if (pd == nullptr)
                 {
+                    Uart::puts("[VMM] MMIO mapping could not allocate PD at ");
+                    Uart::puthex(virt);
+                    Uart::puts("\n");
                     rollback_tables();
                     return false;
                 }
@@ -243,6 +263,7 @@ namespace Memory
             {
                 if (pdpt[pdpt_i] & PAGE_LARGE)
                 {
+
                     rollback_tables();
                     return false;
                 }
@@ -254,6 +275,7 @@ namespace Memory
                 pt = create_table();
                 if (pt == nullptr)
                 {
+
                     rollback_tables();
                     return false;
                 }
@@ -266,6 +288,7 @@ namespace Memory
             {
                 if (pd[pd_i] & PAGE_LARGE)
                 {
+
                     rollback_tables();
                     return false;
                 }

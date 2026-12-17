@@ -316,7 +316,13 @@ namespace Ehci
         }
 
         Pci::enable_device(device);
-        volatile uint8_t* registers = Usb::Internal::mmio_address(mmio_phys);
+        volatile uint8_t* registers =
+            Usb::Internal::mmio_address(mmio_phys, 0x10000);
+        if (registers == nullptr)
+        {
+            Uart::puts("[EHCI] Could not map MMIO registers\n");
+            return false;
+        }
         const uint8_t capability_length = registers[0];
         if (capability_length < 0x10 || capability_length > 0x40)
         {

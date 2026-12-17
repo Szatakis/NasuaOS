@@ -143,9 +143,12 @@ run-x86_64 run-x86_32: edk2-bins $(IMAGE_NAME).iso $(FS_NAME).img
 		-device intel-hda \
 		-device hda-duplex,audiodev=snd0 \
 		-serial stdio \
-		-device piix3-usb-uhci \
+		-device piix3-usb-uhci,id=uhci \
+		-device usb-kbd,bus=uhci.0 \
 		-device ich9-usb-ehci1 \
-		-device qemu-xhci \
+		-device qemu-xhci,id=xhci \
+		-device usb-kbd,bus=xhci.0 \
+		-device usb-mouse,bus=xhci.0 \
 		$(QEMU_NETDEV) \
 		$(QEMUFLAGS)
 
@@ -165,9 +168,12 @@ run-hdd-x86_64 run-hdd-x86_32: edk2-bins $(IMAGE_NAME).hdd $(FS_NAME).img
 		-device intel-hda \
 		-device hda-duplex,audiodev=snd0 \
 		-serial stdio \
-		-device piix3-usb-uhci \
+		-device piix3-usb-uhci,id=uhci \
+		-device usb-kbd,bus=uhci.0 \
 		-device ich9-usb-ehci1 \
-		-device qemu-xhci \
+		-device qemu-xhci,id=xhci \
+		-device usb-kbd,bus=xhci.0 \
+		-device usb-mouse,bus=xhci.0 \
 		$(QEMU_NETDEV) \
 		$(QEMUFLAGS)
 
