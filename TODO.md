@@ -87,3 +87,42 @@ implemented; unchecked items are not complete.
 - [ ] Filesystem check and repair tools
 - [ ] Graceful system shutdown and reboot
 - [ ] Persistent per-user settings and application configuration
+
+# USB host-controller and HID support
+
+## Problem and approach
+
+The x86_64 kernel detects UHCI, OHCI, EHCI, and xHCI PCI functions, but the
+controller initializers currently only print status messages. Add practical
+USB host-controller support and USB HID keyboard/mouse input, using the
+existing PCI, timer, memory/DMA, keyboard, and mouse infrastructure. Preserve
+PS/2 input and use USB protocol-defined waits and bounded timeouts rather than
+assuming a particular machine's timing.
+
+The initial scope is x86_64 PCs and HID keyboards and mice. It does not promise
+support for every USB device class or every vendor-specific device, and a
+physical-PC compatibility claim must be limited to hardware actually tested.
+
+## Todos
+
+1. Inspect and extend PCI/controller resource discovery for correct per-device
+   initialization across all four host-controller types.
+2. Implement UHCI, OHCI, EHCI, and xHCI initialization, transfer scheduling,
+   port handling, and safe timeout/error reporting with hardware-appropriate
+   DMA and timing.
+3. Add shared USB enumeration and boot-HID keyboard/mouse handling, then route
+   reports into existing input behavior without regressing PS/2.
+4. Add focused host/build checks and directly related documentation; validate
+   available QEMU configurations and record any real-hardware validation gap.
+
+## Notes
+
+- Existing controller files are stubs; `Pci::DeviceInfo` already records the
+  PCI identity and raw BARs, while PCI scan currently aggregates only
+  controller-type booleans.
+- Existing keyboard and mouse drivers are PS/2-oriented. USB input needs a
+  clean report-to-input path that does not confuse HID usages with PS/2
+  scancodes or prevent PS/2 fallback.
+- Controller reset, BIOS/OS ownership, port reset, transfer completion, and
+  debounce timing are protocol-specific; use bounded waits and the kernel's
+  actual time/DMA facilities after verifying their contracts.
