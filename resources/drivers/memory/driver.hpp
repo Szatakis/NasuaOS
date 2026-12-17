@@ -46,6 +46,8 @@ namespace Memory
     {
         void init();
         uint64_t alloc_page();
+        uint64_t alloc_page_below(uint64_t max_exclusive);
+        uint64_t alloc_contiguous_pages(size_t count, uint64_t max_exclusive);
         void free_page(uint64_t addr);
         uint64_t total_memory();
         uint64_t free_memory();
@@ -57,6 +59,8 @@ namespace Memory
         constexpr uint64_t PAGE_PRESENT = 0x001;
         constexpr uint64_t PAGE_WRITE   = 0x002;
         constexpr uint64_t PAGE_USER    = 0x004;
+        constexpr uint64_t PAGE_PWT     = 0x008;
+        constexpr uint64_t PAGE_PCD     = 0x010;
         constexpr uint64_t PAGE_NX      = (1ULL << 63);
         constexpr uint64_t PAGE_EXEC    = 0x000;
 

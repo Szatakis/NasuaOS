@@ -31,6 +31,9 @@ namespace Mouse
     static uint8_t mouse_packet_index = 0;
 
     static uint8_t mouse_id = 0;
+    static uint8_t usb_mouse_buttons = 0;
+    static bool usb_mouse_connected = false;
+    static bool ps2_mouse_connected = false;
 
 
     // PS/2 CONTROLLER
@@ -99,6 +102,9 @@ namespace Mouse
         mouse_packet_index = 0;
         old_mouse_buttons = 0;
         mouse_buttons = 0;
+        usb_mouse_buttons = 0;
+        usb_mouse_connected = false;
+        ps2_mouse_connected = false;
 
         // Enable second PS/2 port
         ps2_write(0xA8);
@@ -288,6 +294,7 @@ namespace Mouse
         old_mouse_buttons = 0;
 
         mouse_connected = true;
+        ps2_mouse_connected = true;
 
         Uart::puts("[MOUSE] PS/2 mouse connected\n");
     }
@@ -325,6 +332,60 @@ namespace Mouse
                 y = Gpu::fb->height - 1;
             }
         }
+    }
+
+    void handle_usb_report(int32_t dx, int32_t dy, uint8_t buttons, int8_t wheel)
+    {
+        usb_mouse_connected = true;
+        mouse_connected = true;
+        update_position(dx, dy);
+
+        buttons &= 0x07;
+        if (auth_is_capturing_input())
+        {
+            if ((buttons & 0x01) && !(usb_mouse_buttons & 0x01))
+            {
+                auth_handle_mouse_click(x, y);
+            }
+        }
+        else
+        {
+            if ((buttons & 0x01) && !(usb_mouse_buttons & 0x01))
+            {
+                left_click(false);
+            }
+            if ((buttons & 0x02) && !(usb_mouse_buttons & 0x02))
+            {
+                right_click(false);
+            }
+            if ((buttons & 0x04) && !(usb_mouse_buttons & 0x04))
+            {
+                middle_click(false);
+            }
+            while (wheel > 0)
+            {
+                scroll_up();
+                --wheel;
+            }
+            while (wheel < 0)
+            {
+                scroll_down();
+                ++wheel;
+            }
+            desktop_handle_overlay_drag((buttons & 0x01) != 0);
+        }
+
+        usb_mouse_buttons = buttons;
+        mouse_buttons = buttons;
+    }
+
+    void reset_usb_state()
+    {
+        usb_mouse_connected = false;
+        usb_mouse_buttons = 0;
+        mouse_buttons = old_mouse_buttons;
+        mouse_connected = ps2_mouse_connected;
+        desktop_handle_overlay_drag((old_mouse_buttons & 0x01) != 0);
     }
 
 

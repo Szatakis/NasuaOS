@@ -6,7 +6,8 @@ scheduler_binary="$(mktemp "${TMPDIR:-/tmp}/nasua-scheduler-test.XXXXXX")"
 memory_binary="$(mktemp "${TMPDIR:-/tmp}/nasua-memory-test.XXXXXX")"
 png_binary="$(mktemp "${TMPDIR:-/tmp}/nasua-png-test.XXXXXX")"
 logger_binary="$(mktemp "${TMPDIR:-/tmp}/nasua-logger-test.XXXXXX")"
-trap 'rm -f "$scheduler_binary" "$memory_binary" "$png_binary" "$logger_binary"' EXIT
+usb_hid_binary="$(mktemp "${TMPDIR:-/tmp}/nasua-usb-hid-test.XXXXXX")"
+trap 'rm -f "$scheduler_binary" "$memory_binary" "$png_binary" "$logger_binary" "$usb_hid_binary"' EXIT
 
 printf '[host-tests] compiling scheduler regression tests with %s\n' "${CXX:-c++}"
 "${CXX:-c++}" \
@@ -76,3 +77,19 @@ printf '[host-tests] compiling logger regression tests with %s\n' "${CXX:-c++}"
 
 "$logger_binary"
 printf '[host-tests] logger regression tests passed\n'
+
+printf '[host-tests] compiling USB HID input tests with %s\n' "${CXX:-c++}"
+"${CXX:-c++}" \
+    -std=gnu++20 \
+    -O2 \
+    -Wall \
+    -Wextra \
+    -Werror \
+    -I"$repo_root/resources" \
+    "$repo_root/tests/usb_hid_test.cpp" \
+    "$repo_root/resources/drivers/usb/functions/usb_descriptors.cpp" \
+    "$repo_root/resources/drivers/usb/functions/usb_hid.cpp" \
+    -o "$usb_hid_binary"
+
+"$usb_hid_binary"
+printf '[host-tests] USB HID input tests passed\n'

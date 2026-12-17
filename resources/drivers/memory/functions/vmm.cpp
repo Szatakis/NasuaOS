@@ -168,7 +168,8 @@ namespace Memory
 
         bool map_page(uint64_t virt, uint64_t phys, uint64_t flags)
         {
-            constexpr uint64_t allowed_flags = PAGE_WRITE | PAGE_NX;
+            constexpr uint64_t allowed_flags =
+                PAGE_WRITE | PAGE_PWT | PAGE_PCD | PAGE_NX;
             if (pml4 == nullptr || !is_canonical(virt) ||
                 (virt & (Memory::PAGE_SIZE - 1)) != 0 ||
                 phys == 0 || (phys & (Memory::PAGE_SIZE - 1)) != 0 ||

@@ -132,9 +132,11 @@ namespace Keyboard
         }
 
         uint8_t data = inb(0x60);
+        handle_scancode(data);
+    }
 
-        uint8_t scancode = data;
-
+    void handle_scancode(uint8_t scancode)
+    {
         if (debug_mode)
         {
             print_sc(scancode);

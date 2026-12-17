@@ -181,6 +181,69 @@ namespace Memory
             return 0;
         }
 
+        uint64_t alloc_page_below(uint64_t max_exclusive)
+        {
+            if (bitmap == nullptr || max_exclusive <= PAGE_SIZE)
+            {
+                return 0;
+            }
+
+            const uint64_t page_limit = max_exclusive / PAGE_SIZE;
+            const uint64_t limit = page_limit < total_pages ? page_limit : total_pages;
+            for (uint64_t i = 0; i < limit; ++i)
+            {
+                if (!test_bit(i))
+                {
+                    set_bit(i);
+                    ++used_pages;
+                    --free_pages;
+                    return i * PAGE_SIZE;
+                }
+            }
+
+            return 0;
+        }
+
+        uint64_t alloc_contiguous_pages(size_t count, uint64_t max_exclusive)
+        {
+            if (bitmap == nullptr || count == 0 || max_exclusive <= PAGE_SIZE)
+            {
+                return 0;
+            }
+
+            const uint64_t page_limit = max_exclusive / PAGE_SIZE;
+            const uint64_t limit = page_limit < total_pages ? page_limit : total_pages;
+            if (count > limit)
+            {
+                return 0;
+            }
+
+            const uint64_t last_start = limit - count;
+            for (uint64_t start = 0; start <= last_start; ++start)
+            {
+                size_t run = 0;
+                while (run < count && !test_bit(start + run))
+                {
+                    ++run;
+                }
+                if (run != count)
+                {
+                    start += run;
+                    continue;
+                }
+
+                for (uint64_t page = start; page < start + count; ++page)
+                {
+                    set_bit(page);
+                }
+                used_pages += count;
+                free_pages -= count;
+                return start * PAGE_SIZE;
+            }
+
+            return 0;
+        }
+
         void free_page(uint64_t addr)
         {
             if (bitmap == nullptr || addr == 0 || (addr & (PAGE_SIZE - 1)) != 0)

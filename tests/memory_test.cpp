@@ -144,6 +144,17 @@ int main()
     const uint64_t initial_free_memory = TEST_USABLE_BYTES;
     assert(Memory::pmm::free_memory() == initial_free_memory);
 
+    const uint64_t low_page = Memory::pmm::alloc_page_below(0x102000);
+    assert(low_page == 0x100000);
+    const uint64_t contiguous = Memory::pmm::alloc_contiguous_pages(3, 0x120000);
+    assert(contiguous == 0x101000);
+    for (uint64_t page = 0; page < 3; ++page)
+    {
+        Memory::pmm::free_page(contiguous + page * Memory::PAGE_SIZE);
+    }
+    Memory::pmm::free_page(low_page);
+    assert(Memory::pmm::free_memory() == initial_free_memory);
+
     const uint64_t first_page = Memory::pmm::alloc_page();
     assert(first_page == 0x100000);
     assert(Memory::pmm::free_memory() == initial_free_memory - Memory::PAGE_SIZE);

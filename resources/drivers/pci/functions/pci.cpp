@@ -217,6 +217,11 @@ namespace Pci
 
         bool found_device = false;
         device_total = 0;
+        found_uhci = false;
+        found_ohci = false;
+        found_ehci = false;
+        found_xhci = false;
+        found_unknown_usb = false;
 
         for (uint16_t bus = 0; bus < 256; bus++)
         {
@@ -268,8 +273,17 @@ namespace Pci
                         info.revision = config_read8((uint8_t)bus, slot, function, 0x08);
                         for (int bar = 0; bar < 6; ++bar)
                         {
-                            info.bar[bar] = config_read32((uint8_t)bus, slot, function,
-                                                          (uint8_t)(0x10 + bar * 4));
+                            const uint32_t low = config_read32((uint8_t)bus, slot, function,
+                                                               (uint8_t)(0x10 + bar * 4));
+                            info.bar[bar] = low;
+                            if ((low & 1) == 0 && ((low >> 1) & 0x3) == 0x2 && bar < 5)
+                            {
+                                const uint32_t high = config_read32((uint8_t)bus, slot, function,
+                                                                    (uint8_t)(0x14 + bar * 4));
+                                info.bar[bar] |= (uint64_t)high << 32;
+                                info.bar[bar + 1] = 0;
+                                ++bar;
+                            }
                         }
                     }
 

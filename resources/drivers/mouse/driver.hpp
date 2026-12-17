@@ -16,6 +16,8 @@ namespace Mouse
     void init();
 
     void handle_byte(uint8_t data);
+    void handle_usb_report(int32_t dx, int32_t dy, uint8_t buttons, int8_t wheel);
+    void reset_usb_state();
 
     void update_position(int32_t dx, int32_t dy);
 

@@ -250,6 +250,7 @@ extern "C" void kmain()
     for (;;) 
     {
         Network::poll();
+        Usb::poll();
 
         while (inb(0x64) & 1) 
         {

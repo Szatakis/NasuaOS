@@ -23,6 +23,7 @@ namespace Keyboard
 
     void print_sc(uint8_t scancode);
     void handle_keyboard();
+    void handle_scancode(uint8_t scancode);
     extern char command_buffer[64];
     extern size_t cmd_idx;
 

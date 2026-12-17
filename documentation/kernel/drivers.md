@@ -27,6 +27,22 @@ The shared implementation defaults to a 4096×2160 backbuffer. The x86_32 build 
 
 The PS/2 controller access, Set 1 scancode translation, modifier state, and polling line input are implemented once in `resources/drivers/keyboard/functions/keyboard.cpp`, which contains no architecture checks and is compiled by both kernels. The 64-bit GUI/interrupt integration lives in `kernel_64bit/src/system/interrupts/keyboard.cpp` and uses the shared `translate_scancode()` implementation. The 32-bit kernel uses the shared polling `read_line()` path.
 
+## USB Host Controllers and HID
+
+The x86_64 kernel discovers PCI UHCI, OHCI, EHCI, and xHCI controllers and
+provides bounded control and interrupt-IN transfers, root-port reset/debounce,
+USB enumeration, and boot-protocol HID keyboard and mouse input. UHCI/OHCI
+handle low/full-speed devices, EHCI handles high-speed devices and hands
+full/low-speed ports to companion controllers, and xHCI handles devices
+reported on its root ports. HID reports are dispatched into the existing
+keyboard and mouse input paths; PS/2 input remains available.
+
+This is not universal USB-device support: hubs, storage, vendor-specific
+classes, and non-boot HID report-descriptor parsing are not implemented.
+Polling and timeout granularity currently follows the 100 Hz kernel PIT tick.
+The host tests and x86_64 kernel build cover software behavior, but physical
+PC/controller compatibility has not yet been validated on real hardware.
+
 ## Ethernet and Network Drivers (x86_64)
 
 The generic Ethernet interface is declared in `resources/drivers/ethernet/driver.hpp`; the VirtIO-specific PCI transport and virtqueue implementation are isolated in `resources/drivers/ethernet/controllers/virtio-net/`. The network layer in `resources/drivers/network/` owns Ethernet frame dispatch, ARP neighbor resolution, IPv4 and ICMP handling, UDP checksums and ports, TCP client connections, DNS, and DHCP. Its bounded TCP client backs the NAPP `http_get` service for plain HTTP and `https_get` for HTTPS using TLS 1.2 with certificate-chain, hostname, and RTC-date validation. HTTPS currently requires RDRAND for handshake entropy and supports IPv4 only. DHCP starts after the VirtIO interface initializes and is advanced from the kernel's regular network polling loop. The 32-bit kernel does not compile or initialize these drivers.
@@ -200,6 +216,20 @@ bool start_menu_open = false;
 ```
 
 ## Input Drivers
+
+### USB host controllers and HID
+
+The x86_64 USB layer scans the PCI device table per function and brings up
+UHCI, OHCI, EHCI, and xHCI controllers individually. It allocates controller
+DMA structures below 4 GiB, transfers EHCI/xHCI legacy ownership when exposed,
+uses bounded reset waits, and polls root-port connection changes with
+debounce/reset handling. Boot-protocol keyboard and mouse report handlers map
+input into the existing keyboard and mouse paths.
+
+The USB device-enumeration and endpoint-transfer path is not yet connected to
+those report handlers. Therefore this code currently verifies controller
+bring-up and boot-HID report processing in isolation; it does not yet provide
+end-to-end USB keyboard or mouse support on physical PCs.
 
 ### Keyboard
 

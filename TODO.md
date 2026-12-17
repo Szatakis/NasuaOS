@@ -92,12 +92,10 @@ implemented; unchecked items are not complete.
 
 ## Problem and approach
 
-The x86_64 kernel detects UHCI, OHCI, EHCI, and xHCI PCI functions, but the
-controller initializers currently only print status messages. Add practical
-USB host-controller support and USB HID keyboard/mouse input, using the
-existing PCI, timer, memory/DMA, keyboard, and mouse infrastructure. Preserve
-PS/2 input and use USB protocol-defined waits and bounded timeouts rather than
-assuming a particular machine's timing.
+An x86_64 USB implementation is in progress: controller initialization,
+transfers, shared enumeration, and boot-HID keyboard/mouse handling have been
+added, but a QEMU run currently page-faults during xHCI initialization. Fix
+that blocker and verify the full path before marking this work complete.
 
 The initial scope is x86_64 PCs and HID keyboards and mice. It does not promise
 support for every USB device class or every vendor-specific device, and a
@@ -105,24 +103,107 @@ physical-PC compatibility claim must be limited to hardware actually tested.
 
 ## Todos
 
-1. Inspect and extend PCI/controller resource discovery for correct per-device
+1. [x] Inspect and extend PCI/controller resource discovery for correct per-device
    initialization across all four host-controller types.
-2. Implement UHCI, OHCI, EHCI, and xHCI initialization, transfer scheduling,
+2. [ ] Implement and validate UHCI, OHCI, EHCI, and xHCI initialization, transfer scheduling,
    port handling, and safe timeout/error reporting with hardware-appropriate
    DMA and timing.
-3. Add shared USB enumeration and boot-HID keyboard/mouse handling, then route
-   reports into existing input behavior without regressing PS/2.
-4. Add focused host/build checks and directly related documentation; validate
-   available QEMU configurations and record any real-hardware validation gap.
+3. [ ] Verify shared USB enumeration and boot-HID keyboard/mouse input, and
+   ensure it does not regress PS/2.
+4. [ ] Pass host/build/QEMU checks and update documentation; physical USB
+   hardware validation remains outstanding.
 
 ## Notes
 
-- Existing controller files are stubs; `Pci::DeviceInfo` already records the
-  PCI identity and raw BARs, while PCI scan currently aggregates only
-  controller-type booleans.
-- Existing keyboard and mouse drivers are PS/2-oriented. USB input needs a
-  clean report-to-input path that does not confuse HID usages with PS/2
-  scancodes or prevent PS/2 fallback.
+- The detailed next-agent status, QEMU failure, partial MMIO fix, and exact
+  reproduction command are recorded below and in [USB_HANDOFF.md](./USB_HANDOFF.md).
+- The worktree is dirty. Preserve all existing changes; do not reset or discard
+  edits while working on the USB code.
+- The host tests passed, and the x86_64 kernel/ISO built before the latest
+  partial MMIO-mapping edit. Re-run all validation after completing that fix.
+- The latest QEMU run found UHCI and xHCI; UHCI started, then the kernel
+  page-faulted in `Xhci::init` while reading the xHCI BAR. No HID enumeration
+  or physical-PC behavior has been verified.
+- USB reports have been wired to the existing keyboard and mouse paths.
+  Verify PS/2 fallback and input-state cleanup on disconnect during QEMU tests.
 - Controller reset, BIOS/OS ownership, port reset, transfer completion, and
-  debounce timing are protocol-specific; use bounded waits and the kernel's
-  actual time/DMA facilities after verifying their contracts.
+  debounce timing are protocol-specific; recheck them against the actual
+  timer/DMA contracts while reviewing the HCD transfer paths.
+
+## USB implementation handoff
+
+The worktree contains an in-progress x86_64 USB implementation for UHCI, OHCI,
+EHCI, and xHCI, plus shared enumeration and boot-HID keyboard/mouse handling.
+The branch is dirty; preserve existing edits and do not reset or discard them.
+The software is not complete or hardware-validated.
+
+`make test-host` passed. `make kernel_64bit` and `make -j2 all` passed before
+the latest partial MMIO-mapping edit; rerun them before relying on those
+results. A QEMU boot was attempted with a UHCI keyboard and xHCI mouse. PCI
+found UHCI and xHCI, and UHCI started, but the kernel page-faulted during
+`Xhci::init` before xHCI startup or HID enumeration. No successful USB input
+has been verified, and physical-PC testing has not been done.
+
+### Immediate blocker
+
+The QEMU serial log reported:
+
+```text
+[UHCI] Controller started; ports are being monitored
+[PAGE FAULT] Address: 0xFFFF80C000000000
+[PAGE FAULT] Error: 0x0000000000000008
+[PAGE FAULT] RIP: 0xFFFFFFFF80052032
+[VMM] Refusing to replace existing mapping at 0xFFFF80C000000000
+```
+
+`addr2line` resolved the RIP to `Xhci::init`, at the read of the controller
+capability registers. The HCDs were using `HHDM + BAR` for MMIO; QEMU places
+the xHCI BAR in a high physical region that is not safely accessible through
+that mapping.
+
+A partial fix now exists:
+
+- `usb_internal.hpp` changes `mmio_address` to accept `(physical, length)` and
+  maps pages in a dedicated virtual window with PCD/PWT flags.
+- `Memory::vmm` now permits PCD/PWT mapping flags.
+- The EHCI, OHCI, and xHCI call sites still use the old one-argument helper.
+  Update them to request an adequately sized window (at least 64 KiB for
+  xHCI), check for a null result, and handle mapping failures explicitly.
+- Verify that the dedicated virtual window is unused and that mapping is
+  correct for high BARs before assuming the fault is fixed.
+
+### Next steps
+
+1. Finish and compile-check the MMIO mapping change; confirm all three HCD
+   call sites use the new helper and report errors instead of dereferencing
+   null.
+2. Run `make kernel_64bit`, `make test-host`, and `make -j2 all`.
+3. Re-run the QEMU reproduction below. First confirm UHCI and xHCI both
+   initialize without a page fault; then confirm the boot keyboard and mouse
+   enumerate and produce input. Add EHCI/OHCI devices to the VM test if
+   practical.
+4. Review the HCD transfer paths and USB manager after QEMU starts. In
+   particular verify setup/data/status sequencing, descriptor endpoint-zero
+   packet sizes, short packets, DMA safety, ring/toggle handling, disconnect
+   cleanup, and retry behavior.
+5. Keep the documentation explicit that physical USB hardware is untested.
+   Do not claim universal real-PC compatibility without real-device testing.
+
+### QEMU reproduction
+
+From the repository root, build the ISO and run:
+
+```sh
+make -j2 all
+timeout 35s qemu-system-x86_64 \
+  -cpu max -M pc,i8042=on -m 2G \
+  -drive if=pflash,unit=0,format=raw,file=edk2-bins/code-x86_64.fd,readonly=on \
+  -drive if=pflash,unit=1,format=raw,file=edk2-bins/vars-x86_64.fd \
+  -cdrom NasuaOS.iso -boot d -display none -monitor none \
+  -serial file:/tmp/nasua-usb-qemu.log -no-reboot -no-shutdown \
+  -device piix3-usb-uhci,id=uhci -device usb-kbd,bus=uhci.0 \
+  -device qemu-xhci,id=xhci -device usb-mouse,bus=xhci.0
+```
+
+The prior run ended with timeout exit status 124, as expected for a running
+VM; inspect `/tmp/nasua-usb-qemu.log` for boot and USB-controller results.

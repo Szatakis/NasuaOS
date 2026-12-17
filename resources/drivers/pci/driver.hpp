@@ -10,8 +10,8 @@ namespace Pci
     extern bool found_xhci;
     extern bool found_unknown_usb;
 
-    // One entry per PCI function found during scan(). bar[] holds the raw
-    // 32-bit BAR registers (offsets 0x10..0x24); drivers decode them.
+    // One entry per PCI function found during scan(). A 64-bit BAR is combined
+    // into one value and its upper slot is zeroed.
     struct DeviceInfo
     {
         uint8_t bus;
@@ -23,7 +23,7 @@ namespace Pci
         uint8_t subclass;
         uint8_t prog_if;
         uint8_t revision;
-        uint32_t bar[6];
+        uint64_t bar[6];
     };
 
     uint32_t config_read32(uint8_t bus, uint8_t slot, uint8_t function, uint8_t offset);
